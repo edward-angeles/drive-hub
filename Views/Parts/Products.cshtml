@@ -1,0 +1,32 @@
+@model List<CarPart>
+
+@{
+    ViewData["Title"] = "Products";
+}
+
+<div class="seller-dashboard">
+    <h1>Products</h1>
+    <p>@Model.Count listings</p>
+
+    <div class="tablewrap">
+        <table class="seller-table">
+            <thead>
+                <tr>
+                    <th>Part</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var part in Model)
+                {
+                    <tr>
+                        <td>@part.Name</td>
+                        <td>@part.Price.ToString("C")</td>
+                        <td>@part.Quantity</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

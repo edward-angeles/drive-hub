@@ -9,31 +9,39 @@
 </head>
 <body>
     <header>
-        <a class="brand" asp-controller="Parts" asp-action="Index">DRIVE HUB</a>
+        <a class="brand" asp-controller="Home" asp-action="Index">
+            <img src="~/images/logo.png" alt="" />
+            DRIVE HUB
+        </a>
         <nav class="site-nav" aria-label="Primary navigation">
-            <a asp-controller="Parts" asp-action="Index">Marketplace</a>
-            <a asp-page="/Index">Welcome</a>
-            <a asp-page="/Privacy">Privacy</a>
-
-            @if (User.Identity?.IsAuthenticated == true)
+            @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Seller"))
             {
-                <a asp-controller="Orders" asp-action="Index">My orders</a>
-
-                @if (User.IsInRole("Seller"))
-                {
-                    <a asp-controller="Parts" asp-action="Manage">Inventory</a>
-                    <a asp-controller="Orders" asp-action="Seller">Seller orders</a>
-                }
-
-                <span>Hello, @User.Identity.Name!</span>
-                <form asp-controller="Account" asp-action="Logout" method="post" style="display:inline;">
+                <a asp-controller="Parts" asp-action="Manage">Dashboard</a>
+                <a asp-controller="Parts" asp-action="Products">Products</a>
+                <a asp-controller="Orders" asp-action="Seller">Orders</a>
+                <a asp-controller="Account" asp-action="Profile">Profile</a>
+                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit">Logout</button>
+                </form>
+            }
+            else if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Parts" asp-action="Index">Marketplace</a>
+                <a asp-controller="Compare" asp-action="Index">Compare</a>
+                <a asp-controller="Cart" asp-action="Index">Cart</a>
+                <a asp-controller="Orders" asp-action="Index">Orders</a>
+                <a asp-controller="Account" asp-action="Profile">Profile</a>
+                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
                     <button type="submit">Logout</button>
                 </form>
             }
             else
             {
-                <a asp-controller="Account" asp-action="Login">Sign in</a>
-                <a asp-controller="Account" asp-action="Register">Create account</a>
+                <a asp-controller="Parts" asp-action="Index">Marketplace</a>
+                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+                <a asp-controller="Home" asp-action="About">About Us</a>
+                <a asp-controller="Account" asp-action="Login">Log in</a>
+                <a asp-controller="Account" asp-action="Register">Register</a>
             }
         </nav>
     </header>
@@ -47,6 +55,10 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <script type="module" src="~/js/logout.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

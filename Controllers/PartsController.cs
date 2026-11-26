@@ -174,6 +174,18 @@ public class PartsController(
         return View(parts.ToList());
     }
 
+    [Authorize(Roles = "Seller")]
+    public async Task<IActionResult> Products()
+    {
+        var sellerId = GetSellerId();
+
+        if (sellerId == null)
+            return Forbid();
+
+        var parts = await repo.GetBySellerAsync(sellerId);
+        return View(parts);
+    }
+
     // CREATE - GET
     [Authorize(Roles = "Seller")]
     [HttpGet]

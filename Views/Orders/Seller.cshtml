@@ -3,7 +3,7 @@
 @using System.Globalization
 
 @{
-    ViewData["Title"] = "Seller Orders";
+    ViewData["Title"] = "Orders";
 
     var items = Model ?? new List<OrderItem>();
     var cad = CultureInfo.GetCultureInfo("en-CA");
@@ -28,7 +28,7 @@
                 align-items-center flex-wrap gap-3 mb-4">
 
         <div>
-            <h1 class="fw-bold mb-1">Seller Orders</h1>
+            <h1 class="fw-bold mb-1">Orders</h1>
 
             <p class="text-muted mb-0">
                 Manage customer purchases and fulfillment.

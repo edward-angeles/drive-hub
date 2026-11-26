@@ -1,0 +1,10 @@
+@{
+    ViewData["Title"] = "Profile";
+    var email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+    var role = User.IsInRole("Seller") ? "Seller" : "Buyer";
+}
+
+<h1>Profile</h1>
+<p><strong>Name:</strong> @User.Identity?.Name</p>
+<p><strong>Email:</strong> @email</p>
+<p><strong>Account:</strong> @role</p>

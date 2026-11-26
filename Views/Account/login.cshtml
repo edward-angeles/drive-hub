@@ -1,52 +1,40 @@
-
-@model DriveHub.Controllers.LoginViewModel
-
 @{
     ViewData["Title"] = "Login";
 }
 
 <div class="seller-dashboard" style="max-width: 520px;">
 
-    <h1>Welcome Back</h1>
-    <p>Sign in to your Drive Hub account.</p>
+    <h1>Welcome to Drive Hub</h1>
+    <p>Sign in to your Drive Hub account</p>
 
-    @if (TempData["Success"] != null)
-    {
-        <p style="color: green;">
-            @TempData["Success"]
-        </p>
-    }
+    <p id="messageDiv" style="color: #dc2626;"></p>
 
-    <form asp-controller="Account"
-          asp-action="Login"
-          method="post">
-
-        <input type="hidden"
-               name="returnUrl"
-               value="@ViewData["ReturnUrl"]" />
-
-        <div asp-validation-summary="All"
-             style="color: #dc2626;"></div>
+    <form id="loginForm">
+        @Html.AntiForgeryToken()
 
         <p>
-            <label asp-for="Email">Email Address</label>
-            <input asp-for="Email"
+            <label for="email">Email Address</label>
+            <input id="email"
+                   name="email"
+                   type="email"
                    class="form-control"
-                   autocomplete="email" />
+                   autocomplete="email"
+                   required />
         </p>
 
         <p>
-            <label asp-for="Password">Password</label>
-            <input asp-for="Password"
+            <label for="password">Password</label>
+            <input id="password"
+                   name="password"
                    type="password"
                    class="form-control"
-                   autocomplete="current-password" />
+                   autocomplete="current-password"
+                   required />
         </p>
 
-        <button type="submit" class="seller-add-button">
+        <button type="submit" class="auth-submit">
             Sign In
         </button>
-
     </form>
 
     <p style="margin-top: 25px;">
@@ -56,3 +44,7 @@
     </p>
 
 </div>
+
+@section Scripts {
+    <script type="module" src="~/js/Login.js" asp-append-version="true"></script>
+}

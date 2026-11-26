@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using DriveHub.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DriveHub.Controllers
@@ -11,13 +13,21 @@ namespace DriveHub.Controllers
 
         public IActionResult Privacy()
         {
-            return Redirect("/Privacy");
+            return View();
+        }
+
+        public IActionResult About()
+        {
+            return View();
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()
         {
-            return Redirect("/Error");
+            return View(new ErrorViewModel
+            {
+                RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
+            });
         }
     }
 }
