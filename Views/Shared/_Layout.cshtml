@@ -10,7 +10,7 @@
 <body>
     <header>
         <a class="brand" asp-controller="Home" asp-action="Index">
-            <img src="~/images/logo.png" alt="" />
+            <img src="~/images/logo.png" alt="DriveHub" />
             DRIVE HUB
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
@@ -46,11 +46,17 @@
         </nav>
     </header>
 
-    <main>
+    <main class="page-shell">
         @RenderBody()
     </main>
 
-    <footer>Drive Hub • Educational prototype • No real purchases</footer>
+    <footer class="site-footer">
+        <div>
+            <strong>DRIVE HUB</strong>
+            <span>Quality parts. Every drive.</span>
+        </div>
+        <p>Educational marketplace prototype · No real payments</p>
+    </footer>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
