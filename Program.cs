@@ -8,14 +8,10 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 var builder = WebApplication.CreateBuilder(args);
 
 // ========================================
-// MVC + RAZOR PAGES
+// MVC
 // ========================================
 
-// Liam's MVC marketplace
 builder.Services.AddControllersWithViews();
-
-// Edward's Razor Pages
-builder.Services.AddRazorPages();
 
 // External APIs
 builder.Services.AddHttpClient();
@@ -61,6 +57,7 @@ builder.Services.AddSingleton(new FirestoreDbBuilder
 // Firestore repositories
 builder.Services.AddSingleton<PartRepository>();
 builder.Services.AddSingleton<OrderRepository>();
+builder.Services.AddSingleton<UserRepository>();
 
 // Firebase Admin SDK
 builder.Services.AddSingleton(provider =>
@@ -87,7 +84,7 @@ builder.Services
         options.Cookie.Name = "DriveHub.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 
         options.ExpireTimeSpan = TimeSpan.FromHours(2);
         options.SlidingExpiration = true;
@@ -107,7 +104,7 @@ var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error");
+    app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
 
@@ -126,20 +123,14 @@ app.UseAuthorization();
 // ROUTING
 // ========================================
 
-// Edward's static asset mapping
 app.MapStaticAssets();
 
-// Edward's Razor Pages
-app.MapRazorPages()
-   .WithStaticAssets();
-
-// Liam's MVC controllers
 app.MapControllers();
 
-// Marketplace homepage
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Parts}/{action=Index}/{id?}");
+    pattern: "{controller=Home}/{action=Index}/{id?}")
+    .WithStaticAssets();
 
 // ========================================
 // START APPLICATION

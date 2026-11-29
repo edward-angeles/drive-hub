@@ -1,285 +1,160 @@
+using DriveHub.Models;
+using DriveHub.Services;
 using FirebaseAdmin;
 using FirebaseAdmin.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.ComponentModel.DataAnnotations;
-using System.Net.Http.Json;
 using System.Security.Claims;
-using System.Text.Json.Serialization;
 
 namespace DriveHub.Controllers;
 
 public class AccountController : Controller
 {
     private readonly FirebaseAuth _firebaseAuth;
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly IConfiguration _configuration;
+    private readonly UserRepository _users;
 
-    public AccountController(
-        FirebaseApp firebaseApp,
-        IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+    public AccountController(FirebaseApp firebaseApp, UserRepository users)
     {
         _firebaseAuth = FirebaseAuth.GetAuth(firebaseApp);
-        _httpClientFactory = httpClientFactory;
-        _configuration = configuration;
+        _users = users;
     }
 
-    // REGISTER - GET
     [HttpGet]
     [AllowAnonymous]
     public IActionResult Register(string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        return View(new RegisterViewModel());
+        return View();
     }
 
-    // REGISTER - POST
-    [HttpPost]
-    [AllowAnonymous]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Register(
-        RegisterViewModel model,
-        string? returnUrl = null)
-    {
-        ViewData["ReturnUrl"] = returnUrl;
-
-        if (!ModelState.IsValid)
-            return View(model);
-
-        try
-        {
-            await _firebaseAuth.CreateUserAsync(new UserRecordArgs
-            {
-                Email = model.Email,
-                Password = model.Password,
-                DisplayName = model.FullName
-            });
-
-            TempData["Success"] =
-                "Account created successfully! Please sign in.";
-
-            return RedirectToAction(
-                nameof(Login),
-                new { returnUrl });
-        }
-        catch (FirebaseAuthException)
-        {
-            ModelState.AddModelError(
-                "",
-                "Unable to create account. Check your details or try another email.");
-
-            return View(model);
-        }
-    }
-
-    // LOGIN - GET
     [HttpGet]
     [AllowAnonymous]
     public IActionResult Login(string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        return View(new LoginViewModel());
+        return View();
     }
 
-    // LOGIN - POST
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(
-        LoginViewModel model,
-        string? returnUrl = null)
+    public async Task<IActionResult> Session([FromBody] SessionRequest request)
     {
-        ViewData["ReturnUrl"] = returnUrl;
-
-        if (!ModelState.IsValid)
-            return View(model);
-
-        var apiKey = _configuration["Firebase:WebApiKey"];
-
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(request?.IdToken))
         {
-            throw new InvalidOperationException(
-                "Firebase:WebApiKey is not configured.");
+            return BadRequest(new { error = "A sign-in token is required." });
         }
 
-        var client = _httpClientFactory.CreateClient();
-
-        var url =
-            "https://identitytoolkit.googleapis.com/v1/" +
-            $"accounts:signInWithPassword?key={Uri.EscapeDataString(apiKey)}";
-
-        HttpResponseMessage response;
+        FirebaseToken verifiedToken;
 
         try
         {
-            response = await client.PostAsJsonAsync(url, new
-            {
-                email = model.Email,
-                password = model.Password,
-                returnSecureToken = true
-            });
+            verifiedToken = await _firebaseAuth.VerifyIdTokenAsync(
+                request.IdToken,
+                checkRevoked: true);
         }
-        catch (HttpRequestException)
+        catch (FirebaseAuthException)
         {
-            ModelState.AddModelError(
-                "",
-                "Authentication service is unavailable. Try again.");
-
-            return View(model);
-        }
-        catch (TaskCanceledException)
-        {
-            ModelState.AddModelError(
-                "",
-                "Authentication service timed out. Try again.");
-
-            return View(model);
+            return BadRequest(new { error = "Unable to verify your login." });
         }
 
-        // Keep the response alive until its content has been read.
-        using (response)
+        UserRecord firebaseUser;
+
+        try
         {
-            if (!response.IsSuccessStatusCode)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "Unable to sign in. Please check your email and password.");
+            firebaseUser = await _firebaseAuth.GetUserAsync(verifiedToken.Uid);
+        }
+        catch (FirebaseAuthException)
+        {
+            return BadRequest(new { error = "Unable to retrieve your account." });
+        }
 
-                return View(model);
+        if (firebaseUser.Disabled)
+        {
+            return BadRequest(new { error = "This account is disabled." });
+        }
+
+        ApplicationUser? profile;
+        var isRegistration = !string.IsNullOrWhiteSpace(request.Role);
+
+        if (isRegistration)
+        {
+            if (!TryParseRole(request.Role, out var selectedRole))
+            {
+                return BadRequest(new { error = "Choose Buyer or Seller." });
             }
 
-            FirebaseLoginResponse? result;
-
-            try
+            profile = new ApplicationUser
             {
-                result = await response.Content
-                    .ReadFromJsonAsync<FirebaseLoginResponse>();
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "Invalid response from authentication service.");
-
-                return View(model);
-            }
-
-            if (string.IsNullOrWhiteSpace(result?.IdToken))
-            {
-                ModelState.AddModelError(
-                    "",
-                    "Unable to verify your login.");
-
-                return View(model);
-            }
-
-            // Verify the Firebase ID token server-side.
-            FirebaseToken verifiedToken;
-
-            try
-            {
-                verifiedToken = await _firebaseAuth
-                    .VerifyIdTokenAsync(
-                        result.IdToken,
-                        checkRevoked: true);
-            }
-            catch (FirebaseAuthException)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "Unable to verify your login.");
-
-                return View(model);
-            }
-
-            // Retrieve the verified user from Firebase Admin.
-            UserRecord firebaseUser;
-
-            try
-            {
-                firebaseUser = await _firebaseAuth
-                    .GetUserAsync(verifiedToken.Uid);
-            }
-            catch (FirebaseAuthException)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "Unable to retrieve your account.");
-
-                return View(model);
-            }
-
-            if (firebaseUser.Disabled)
-            {
-                ModelState.AddModelError(
-                    "",
-                    "This account is disabled.");
-
-                return View(model);
-            }
-
-            // Build the authenticated ASP.NET Core identity.
-            var claims = new List<Claim>
-            {
-                new Claim(
-                    ClaimTypes.NameIdentifier,
-                    verifiedToken.Uid),
-
-                new Claim(
-                    ClaimTypes.Name,
-                    firebaseUser.DisplayName ??
-                    firebaseUser.Email ??
-                    "Drive Hub User"),
-
-                new Claim(
-                    ClaimTypes.Email,
-                    firebaseUser.Email ?? model.Email)
+                Id = verifiedToken.Uid,
+                FullName = string.IsNullOrWhiteSpace(request.FullName)
+                    ? firebaseUser.DisplayName ?? ""
+                    : request.FullName.Trim(),
+                Email = firebaseUser.Email ?? "",
+                Role = selectedRole
             };
 
-            // Roles are read from trusted Firebase Admin data,
-            // never from a registration or login form field.
-            if (firebaseUser.CustomClaims != null &&
-                firebaseUser.CustomClaims.TryGetValue(
-                    "role",
-                    out var role) &&
-                role?.ToString() == "Seller")
+            try
             {
-                claims.Add(
-                    new Claim(ClaimTypes.Role, "Seller"));
+                await _users.CreateAsync(profile);
+                await _firebaseAuth.SetCustomUserClaimsAsync(
+                    verifiedToken.Uid,
+                    new Dictionary<string, object>
+                    {
+                        ["role"] = selectedRole.ToString()
+                    });
             }
-            else
+            catch (Exception)
             {
-                claims.Add(
-                    new Claim(ClaimTypes.Role, "Buyer"));
+                return BadRequest(new { error = "Unable to save your account." });
             }
-
-            var identity = new ClaimsIdentity(
-                claims,
-                CookieAuthenticationDefaults.AuthenticationScheme);
-
-            var principal = new ClaimsPrincipal(identity);
-
-            // Sign in with the existing two-hour cookie.
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                principal,
-                new AuthenticationProperties
-                {
-                    IsPersistent = false,
-                    ExpiresUtc = DateTimeOffset.UtcNow.AddHours(2)
-                });
-
-            if (Url.IsLocalUrl(returnUrl))
-                return LocalRedirect(returnUrl);
-
-            return RedirectToAction("Index", "Parts");
         }
+        else
+        {
+            profile = await _users.GetAsync(verifiedToken.Uid);
+
+            if (profile?.Role is null)
+            {
+                return BadRequest(new { error = "This account has no profile yet. Register again." });
+            }
+        }
+
+        var roleName = profile.Role == UserRole.Seller ? "Seller" : "Buyer";
+
+        var claims = new List<Claim>
+        {
+            new Claim(ClaimTypes.NameIdentifier, verifiedToken.Uid),
+            new Claim(
+                ClaimTypes.Name,
+                string.IsNullOrWhiteSpace(profile.FullName)
+                    ? firebaseUser.DisplayName ?? firebaseUser.Email ?? "Drive Hub User"
+                    : profile.FullName),
+            new Claim(ClaimTypes.Email, profile.Email ?? firebaseUser.Email ?? ""),
+            new Claim(ClaimTypes.Role, roleName)
+        };
+
+        var identity = new ClaimsIdentity(
+            claims,
+            CookieAuthenticationDefaults.AuthenticationScheme);
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties
+            {
+                IsPersistent = false,
+                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(2)
+            });
+
+        var redirectUrl = roleName == "Seller"
+            ? Url.Action("Manage", "Parts")
+            : Url.Action("Index", "Parts");
+
+        return Json(new { redirectUrl });
     }
 
-    // LOGOUT - POST
     [HttpPost]
     [Authorize]
     [ValidateAntiForgeryToken]
@@ -291,50 +166,44 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
-    // ACCESS DENIED
+    [HttpGet]
+    [Authorize]
+    public IActionResult Profile()
+    {
+        ViewBag.DisplayName = User.Identity?.Name;
+        ViewBag.Email = User.FindFirst(ClaimTypes.Email)?.Value;
+        ViewBag.Role = User.IsInRole("Seller") ? "Seller" : "Buyer";
+        return View();
+    }
+
     [HttpGet]
     public IActionResult AccessDenied()
     {
         return View();
     }
+
+    private static bool TryParseRole(string? role, out UserRole parsed)
+    {
+        if (string.Equals(role, "Seller", StringComparison.OrdinalIgnoreCase))
+        {
+            parsed = UserRole.Seller;
+            return true;
+        }
+
+        if (string.Equals(role, "Buyer", StringComparison.OrdinalIgnoreCase))
+        {
+            parsed = UserRole.Buyer;
+            return true;
+        }
+
+        parsed = UserRole.Buyer;
+        return false;
+    }
 }
 
-// REGISTRATION FORM MODEL
-public class RegisterViewModel
+public class SessionRequest
 {
-    [Required]
-    public string FullName { get; set; } = "";
-
-    [Required]
-    [EmailAddress]
-    public string Email { get; set; } = "";
-
-    [Required]
-    [MinLength(8)]
-    [DataType(DataType.Password)]
-    public string Password { get; set; } = "";
-
-    [Required]
-    [DataType(DataType.Password)]
-    [Compare(nameof(Password))]
-    public string ConfirmPassword { get; set; } = "";
-}
-
-// LOGIN FORM MODEL
-public class LoginViewModel
-{
-    [Required]
-    [EmailAddress]
-    public string Email { get; set; } = "";
-
-    [Required]
-    [DataType(DataType.Password)]
-    public string Password { get; set; } = "";
-}
-
-// FIREBASE IDENTITY TOOLKIT RESPONSE
-public class FirebaseLoginResponse
-{
-    [JsonPropertyName("idToken")]
     public string IdToken { get; set; } = "";
+    public string? Role { get; set; }
+    public string? FullName { get; set; }
 }

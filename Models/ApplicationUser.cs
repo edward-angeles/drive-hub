@@ -16,17 +16,17 @@ public class ShippingAddress
     public string Street { get; set; } = "";
 
     [Required(ErrorMessage = "City is required")]
-    [StringLength(80, MinimumLength = 2, ErrorMessage = "City must be between 2 and 80 characters")]
+    [StringLength(80, MinimumLength = 5, ErrorMessage = "City must be between 5 and 80 characters")]
     [Display(Name = "City")]
     public string City { get; set; } = "";
 
     [Required(ErrorMessage = "Province is required")]
-    [StringLength(30, MinimumLength = 2, ErrorMessage = "Province must be between 2 and 30 characters")]
+    [StringLength(2, ErrorMessage = "Province must be 2 characters")]
     [Display(Name = "Province")]
     public string Province { get; set; } = "";
 
     [Required(ErrorMessage = "Postal code is required")]
-    [StringLength(7, MinimumLength = 6, ErrorMessage = "Postal code must be 6 or 7 characters")]
+    [StringLength(6, ErrorMessage = "Postal code must be 6 characters")]
     [Display(Name = "Postal Code")]
     public string PostalCode { get; set; } = "";
 }
@@ -45,7 +45,7 @@ public class ApplicationUser
 
     [Required(ErrorMessage = "Email is required")]
     [EmailAddress(ErrorMessage = "Invalid email address")]
-    [StringLength(254, ErrorMessage = "Email cannot be longer than 254 characters")]
+    [StringLength(60, ErrorMessage = "Email cannot be longer than 60 characters")]
     [Display(Name = "Email Address")]
     public string Email { get; set; } = "";
 
