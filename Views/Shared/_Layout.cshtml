@@ -1,3 +1,12 @@
+@{
+    var brandController = "Home";
+    var brandAction = "Index";
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        brandController = "Parts";
+        brandAction = User.IsInRole("Seller") ? "Manage" : "Index";
+    }
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,7 +18,7 @@
 </head>
 <body>
     <header>
-        <a class="brand" asp-controller="Home" asp-action="Index">
+        <a class="brand" asp-controller="@brandController" asp-action="@brandAction">
             <img src="~/images/logo.png" alt="DriveHub" />
             DRIVE HUB
         </a>
@@ -37,8 +46,6 @@
             }
             else
             {
-                <a asp-controller="Parts" asp-action="Index">Marketplace</a>
-                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
                 <a asp-controller="Home" asp-action="About">About Us</a>
                 <a asp-controller="Account" asp-action="Login">Log in</a>
                 <a asp-controller="Account" asp-action="Register">Register</a>
@@ -52,10 +59,9 @@
 
     <footer class="site-footer">
         <div>
-            <strong>DRIVE HUB</strong>
-            <span>Quality parts. Every drive.</span>
+            <p>DRIVE HUB</p><br/>
+            <span>Quality parts for every drive.</span>
         </div>
-        <p>Educational marketplace prototype · No real payments</p>
     </footer>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>

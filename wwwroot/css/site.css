@@ -136,8 +136,29 @@
     min-width: 140px;
 }
 
+.seller-clear-button,
+.secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    color: #152235;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 12px 18px;
+    text-decoration: none;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.seller-clear-button:hover,
+.secondary-button:hover {
+    border-color: #152235;
+    color: #152235;
+    background: white;
+}
+
 .seller-clear-button {
-    padding: 11px;
     align-self: center;
 }
 
@@ -408,6 +429,91 @@
 
     .landing-steps,
     .landing-roles {
+        grid-template-columns: 1fr;
+    }
+}
+
+.profile-layout {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 24px;
+    align-items: start;
+}
+
+.profile-menu,
+.profile-content {
+    background: white;
+    border: 1px solid #dce3ea;
+    border-radius: 12px;
+    padding: 24px;
+}
+
+.profile-avatar {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: #176b57;
+    color: white;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.profile-menu h1 {
+    margin: 0 0 4px;
+    color: #152235;
+    font-size: 22px;
+}
+
+.profile-menu p {
+    margin: 0 0 16px;
+    color: #627488;
+}
+
+.profile-menu nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.profile-menu nav a {
+    color: #152235;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.profile-menu nav a:hover {
+    color: #176b57;
+}
+
+.profile-content h2 {
+    margin: 4px 0 16px;
+    color: #152235;
+}
+
+.profile-content dl {
+    display: grid;
+    gap: 14px;
+    margin: 0 0 20px;
+}
+
+.profile-content dt {
+    color: #627488;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.profile-content dd {
+    margin: 2px 0 0;
+    color: #152235;
+    font-weight: 600;
+}
+
+@media (max-width: 700px) {
+    .profile-layout {
         grid-template-columns: 1fr;
     }
 }

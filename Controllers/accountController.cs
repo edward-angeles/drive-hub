@@ -170,6 +170,9 @@ public class AccountController : Controller
     [Authorize]
     public IActionResult Profile()
     {
+        ViewBag.DisplayName = User.Identity?.Name;
+        ViewBag.Email = User.FindFirst(ClaimTypes.Email)?.Value;
+        ViewBag.Role = User.IsInRole("Seller") ? "Seller" : "Buyer";
         return View();
     }
 

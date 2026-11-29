@@ -11,19 +11,8 @@ namespace DriveHub.Controllers
             return View();
         }
 
-        public IActionResult Privacy()
-        {
-            return View();
-        }
-
         public IActionResult About()
         {
-            return View();
-        }
-
-        public IActionResult About()
-        {
-            ViewData["Title"] = "About Drive Hub";
             return View();
         }
 
