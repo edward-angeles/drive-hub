@@ -1,3 +1,12 @@
+@{
+    var brandController = "Home";
+    var brandAction = "Index";
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        brandController = "Parts";
+        brandAction = User.IsInRole("Seller") ? "Manage" : "Index";
+    }
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,38 +17,38 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <header class="topbar">
-        <a class="brand" asp-controller="Parts" asp-action="Index">
-            <img src="~/images/drive-hub-logo.png" alt="Drive Hub" />
+    <header>
+        <a class="brand" asp-controller="@brandController" asp-action="@brandAction">
+            <img src="~/images/logo.png" alt="DriveHub" />
+            DRIVE HUB
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
-            <a asp-controller="Parts" asp-action="Index">Marketplace</a>
-            <a asp-controller="Home" asp-action="About">About</a>
-
-            @if (User.Identity?.IsAuthenticated == true)
+            @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Seller"))
             {
-                <a asp-controller="Orders" asp-action="Index">My Orders</a>
-                @if (!User.IsInRole("Seller"))
-                {
-                    <a asp-controller="Account" asp-action="Profile">Profile</a>
-                }
-
-                @if (User.IsInRole("Seller"))
-                {
-                    <a asp-controller="Parts" asp-action="Manage">Inventory</a>
-                    <a asp-controller="Orders" asp-action="Seller">Seller Orders</a>
-                    <a asp-controller="Account" asp-action="Profile">Profile</a>
-                }
-
-                <span class="nav-user">@User.Identity.Name</span>
-                <form asp-controller="Account" asp-action="Logout" method="post" class="nav-logout">
-                    <button type="submit">Sign out</button>
+                <a asp-controller="Parts" asp-action="Manage">Dashboard</a>
+                <a asp-controller="Parts" asp-action="Products">Products</a>
+                <a asp-controller="Orders" asp-action="Seller">Orders</a>
+                <a asp-controller="Account" asp-action="Profile">Profile</a>
+                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit">Logout</button>
+                </form>
+            }
+            else if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Parts" asp-action="Index">Marketplace</a>
+                <a asp-controller="Compare" asp-action="Index">Compare</a>
+                <a asp-controller="Cart" asp-action="Index">Cart</a>
+                <a asp-controller="Orders" asp-action="Index">Orders</a>
+                <a asp-controller="Account" asp-action="Profile">Profile</a>
+                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit">Logout</button>
                 </form>
             }
             else
             {
-                <a asp-controller="Account" asp-action="Login">Sign in</a>
-                <a asp-controller="Account" asp-action="Register">Create account</a>
+                <a asp-controller="Home" asp-action="About">About Us</a>
+                <a asp-controller="Account" asp-action="Login">Log in</a>
+                <a asp-controller="Account" asp-action="Register">Register</a>
             }
         </nav>
     </header>
@@ -50,15 +59,18 @@
 
     <footer class="site-footer">
         <div>
-            <strong>DRIVE HUB</strong>
-            <span>Quality parts. Every drive.</span>
+            <p>DRIVE HUB</p><br/>
+            <span>Quality parts for every drive.</span>
         </div>
-        <p>Educational marketplace prototype · No real payments</p>
     </footer>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <script type="module" src="~/js/logout.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

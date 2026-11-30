@@ -1,9 +1,13 @@
 @{
     ViewData["Title"] = "My Profile";
+    var displayName = ViewBag.DisplayName as string;
+    var initial = string.IsNullOrWhiteSpace(displayName)
+        ? "U"
+        : char.ToUpper(displayName.Trim()[0]).ToString();
 }
 <section class="profile-layout">
     <aside class="profile-menu">
-        <div class="profile-avatar">@((ViewBag.DisplayName as string ?? "U").Substring(0,1).ToUpper())</div>
+        <div class="profile-avatar">@initial</div>
         <h1>@ViewBag.DisplayName</h1>
         <p>@ViewBag.Role account</p>
         <nav>

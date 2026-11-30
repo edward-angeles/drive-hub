@@ -1,23 +1,58 @@
 @{
     ViewData["Title"] = "Home";
 }
-<section class="home-hero">
-    <div>
-        <p class="eyebrow">THE SMARTER WAY TO SOURCE</p>
-        <h1>Find the right part.<br><span>Get back on the road.</span></h1>
-        <p>Search verified listings, compare specifications, and order automotive parts with confidence.</p>
-        <div class="hero-actions">
-            <a asp-controller="Parts" asp-action="Index" class="primary-button">Browse marketplace</a>
-            @if (!(User.Identity?.IsAuthenticated ?? false))
-            {
-                <a asp-controller="Account" asp-action="Register" class="secondary-button">Create account</a>
-            }
-        </div>
-    </div>
-</section>
 
-<section class="home-feature-grid">
-    <article><span>01</span><h2>Browse by fitment</h2><p>Filter listings using vehicle year, make, model, category, and condition.</p></article>
-    <article><span>02</span><h2>Compare clearly</h2><p>Review grade, warranty, mileage, quality score, and price before buying.</p></article>
-    <article><span>03</span><h2>Sell with control</h2><p>Manage inventory and incoming orders from a dedicated seller workspace.</p></article>
-</section>
+<div class="landing">
+    <section class="landing-hero">
+        <h1>Parts for the car you actually drive.</h1>
+        <p>
+            Drive Hub connects independent sellers with people looking for new, used, and refurbished vehicle parts.
+            Search by category, condition, brand, and compatible vehicle.
+        </p>
+        <div class="landing-actions">
+            <a asp-controller="Account" asp-action="Login">Browse marketplace</a>
+            <a asp-controller="Account" asp-action="Login">Sell on Drive Hub</a>
+        </div>
+    </section>
+
+    <section>
+        <h2 class="landing-section-title">How it works</h2>
+        <div class="landing-steps">
+            <article class="card">
+                <span class="landing-step-num">01</span>
+                <h3>Search</h3>
+                <p>Filter by category, price, condition, quality score, and a vehicle make and model from the NHTSA list.</p>
+            </article>
+            <article class="card">
+                <span class="landing-step-num">02</span>
+                <h3>Compare</h3>
+                <p>Review grade, warranty, mileage, and seller-declared fitment. Compare up to three listings.</p>
+            </article>
+            <article class="card">
+                <span class="landing-step-num">03</span>
+                <h3>Check out</h3>
+                <p>Add in-stock parts to a cart and place a simulated order. No live payment is processed.</p>
+            </article>
+        </div>
+    </section>
+
+    <section>
+        <h2 class="landing-section-title">Two ways to use Drive Hub</h2>
+        <div class="landing-roles">
+            <article class="card">
+                <span class="landing-role-label">Buyer</span>
+                <h3>Shop compatible parts</h3>
+                <p>Browse the catalog, save a vehicle, compare listings, and review order history. Buyers cannot edit a seller's inventory.</p>
+            </article>
+            <article class="card">
+                <span class="landing-role-label">Seller</span>
+                <h3>List and fulfill parts</h3>
+                <p>Publish listings, update stock and price, and move incoming orders through fulfillment. Sellers only change their own parts.</p>
+            </article>
+        </div>
+    </section>
+
+    <p class="landing-notice">
+        Fitment comes from seller-maintained compatibility records. Confirm a part fits the vehicle before purchase.
+    </p>
+</div>
