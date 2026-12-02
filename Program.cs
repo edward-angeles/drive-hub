@@ -58,6 +58,7 @@ builder.Services.AddSingleton(new FirestoreDbBuilder
 builder.Services.AddSingleton<PartRepository>();
 builder.Services.AddSingleton<OrderRepository>();
 builder.Services.AddSingleton<UserRepository>();
+builder.Services.AddSingleton<CartRepository>();
 
 // Firebase Admin SDK
 builder.Services.AddSingleton(provider =>
