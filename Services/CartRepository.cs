@@ -99,7 +99,7 @@ public class CartRepository(FirestoreDb db)
             .ToList();
     }
 
-    public async Task<bool> UpdateQuantityForBuyerAsync(string buyerUid, string partId, int quantity, CartItem cart)
+    public async Task<bool> UpdateQuantityForBuyerAsync(string buyerUid, string partId, int quantity)
     {
         if(string.IsNullOrWhiteSpace(buyerUid))
         {
