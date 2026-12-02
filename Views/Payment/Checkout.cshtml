@@ -1,0 +1,168 @@
+@{
+    ViewData["Title"] = "Checkout";
+}
+
+<section class="cart-page">
+    <div class="cart-heading">
+        <p class="eyebrow">DRIVE HUB CHECKOUT</p>
+        <h1>Checkout</h1>
+        <p>Enter your contact and delivery information to review your order.</p>
+    </div>
+
+    <div class="cart-layout">
+        <div class="cart-main">
+            <section class="cart-panel" aria-labelledby="contact-heading">
+                <div class="cart-panel-heading">
+                    <h2 id="contact-heading">Contact information</h2>
+                    <span>We'll use this information for order updates.</span>
+                </div>
+
+                <form id="checkout-form" class="checkout-form" autocomplete="on">
+                    <div class="checkout-fields">
+                        <label>
+                            Email address
+                            <input type="email"
+                                   name="Email"
+                                   autocomplete="email"
+                                   placeholder="you@example.com"
+                                   required />
+                        </label>
+                        <label>
+                            Phone number <span class="checkout-optional">(optional)</span>
+                            <input type="tel"
+                                   name="PhoneNumber"
+                                   autocomplete="tel"
+                                   placeholder="For delivery updates" />
+                        </label>
+                    </div>
+
+                    <div class="cart-panel-heading checkout-section-heading">
+                        <h2 id="shipping-heading">Shipping address</h2>
+                        <span>Required to deliver your order.</span>
+                    </div>
+
+                    <div class="checkout-fields" aria-labelledby="shipping-heading">
+                        <div class="address-finder checkout-field-wide">
+                            <label for="addressSearch">Find a Canadian address</label>
+                            <div class="address-finder-controls">
+                                <input id="addressSearch"
+                                       type="search"
+                                       autocomplete="off"
+                                       placeholder="Street address, city, or postal code"
+                                       aria-describedby="addressLookupStatus" />
+                                <button id="findAddressButton"
+                                        class="secondary-button"
+                                        type="button">
+                                    Find address
+                                </button>
+                            </div>
+                            <p id="addressLookupStatus"
+                               class="address-lookup-status"
+                               role="status"
+                               aria-live="polite">
+                                Search once to fill the address fields, or enter your address manually.
+                            </p>
+                            <p class="address-lookup-attribution">
+                                Address lookup by <a href="https://www.openstreetmap.org/copyright"
+                                                     target="_blank"
+                                                     rel="noopener noreferrer">OpenStreetMap contributors</a>.
+                            </p>
+                        </div>
+                        <label>
+                            Full name
+                            <input type="text"
+                                   name="RecipientName"
+                                   autocomplete="name"
+                                   placeholder="Name for delivery"
+                                   required />
+                        </label>
+                        <label>
+                            Country
+                            <input type="text"
+                                   name="ShippingCountry"
+                                   autocomplete="country-name"
+                                   value="Canada"
+                                   required />
+                        </label>
+                        <label class="checkout-field-wide">
+                            Street address
+                            <input type="text"
+                                   name="ShippingStreet"
+                                   autocomplete="address-line1"
+                                   placeholder="Street address"
+                                   required />
+                        </label>
+                        <label class="checkout-field-wide">
+                            Apartment, suite, etc. <span class="checkout-optional">(optional)</span>
+                            <input type="text"
+                                   name="ShippingStreet2"
+                                   autocomplete="address-line2"
+                                   placeholder="Apartment, suite, unit" />
+                        </label>
+                        <label>
+                            City
+                            <input type="text"
+                                   name="ShippingCity"
+                                   autocomplete="address-level2"
+                                   placeholder="City"
+                                   required />
+                        </label>
+                        <label>
+                            State / Province
+                            <input type="text"
+                                   name="ShippingProvince"
+                                   autocomplete="address-level1"
+                                   placeholder="State or province"
+                                   required />
+                        </label>
+                        <label>
+                            ZIP / Postal code
+                            <input type="text"
+                                   name="ShippingPostalCode"
+                                   autocomplete="postal-code"
+                                   placeholder="ZIP or postal code"
+                                   required />
+                        </label>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        <aside class="cart-panel order-summary" aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Order summary</h2>
+            <div class="checkout-summary-empty" role="status">
+                Cart items will appear here when the cart is connected.
+            </div>
+            <dl class="summary-lines">
+                <div>
+                    <dt>Subtotal</dt>
+                    <dd id="checkout-subtotal">—</dd>
+                </div>
+                <div>
+                    <dt>Shipping</dt>
+                    <dd id="checkout-shipping">Calculated at checkout</dd>
+                </div>
+                <div>
+                    <dt>Tax</dt>
+                    <dd id="checkout-tax">Calculated at checkout</dd>
+                </div>
+                <div class="summary-total">
+                    <dt>Total</dt>
+                    <dd id="checkout-total">—</dd>
+                </div>
+            </dl>
+
+            <button class="checkout-button"
+                    type="submit"
+                    form="checkout-form"
+                    disabled>
+                Continue to payment
+            </button>
+            <p class="checkout-note">Payment processing can be connected here. Card details should be collected securely by Stripe, not on this page.</p>
+        </aside>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/js/checkout-address.js" asp-append-version="true"></script>
+}

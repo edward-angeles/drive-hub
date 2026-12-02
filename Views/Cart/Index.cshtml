@@ -2,5 +2,97 @@
     ViewData["Title"] = "Cart";
 }
 
-<h1>Cart</h1>
-<p>Your cart is empty.</p>
+<section class="cart-page">
+    <div class="cart-heading">
+        <p class="eyebrow">DRIVE HUB CHECKOUT</p>
+        <h1>Your cart</h1>
+        <p>Review your parts and enter delivery details when you're ready.</p>
+    </div>
+
+    <div class="cart-layout">
+        <div class="cart-main">
+            <section class="cart-panel" aria-labelledby="cart-items-heading">
+                <div class="cart-panel-heading">
+                    <h2 id="cart-items-heading">Cart items</h2>
+                    <span>Items added from the marketplace will appear here.</span>
+                </div>
+
+                <div class="cart-empty" role="status">
+                    <div class="cart-empty-icon" aria-hidden="true">+</div>
+                    <h3>Your cart is ready for parts</h3>
+                    <p>There aren't any items in your cart yet. Browse the marketplace to find what you need.</p>
+                    <a class="button" asp-controller="Parts" asp-action="Index">Browse parts</a>
+                </div>
+            </section>
+
+            <section class="cart-panel checkout-panel" aria-labelledby="delivery-heading">
+                <div class="cart-panel-heading">
+                    <h2 id="delivery-heading">Delivery details</h2>
+                    <span>Your details can be connected to order creation during checkout integration.</span>
+                </div>
+
+                <form id="checkout-details" class="checkout-form" autocomplete="on">
+                    <div class="checkout-fields">
+                        <label>
+                            Email address
+                            <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+                        </label>
+                        <label>
+                            Full name
+                            <input type="text" name="fullName" autocomplete="name" placeholder="Name for delivery" />
+                        </label>
+                        <label class="checkout-field-wide">
+                            Street address
+                            <input type="text" name="addressLine1" autocomplete="address-line1" placeholder="Street address" />
+                        </label>
+                        <label class="checkout-field-wide">
+                            Apartment, suite, etc. <span class="checkout-optional">(optional)</span>
+                            <input type="text" name="addressLine2" autocomplete="address-line2" placeholder="Apartment, suite, unit" />
+                        </label>
+                        <label>
+                            City
+                            <input type="text" name="city" autocomplete="address-level2" placeholder="City" />
+                        </label>
+                        <label>
+                            State / Province
+                            <input type="text" name="region" autocomplete="address-level1" placeholder="State or province" />
+                        </label>
+                        <label>
+                            ZIP / Postal code
+                            <input type="text" name="postalCode" autocomplete="postal-code" placeholder="ZIP or postal code" />
+                        </label>
+                        <label>
+                            Country
+                            <input type="text" name="country" autocomplete="country-name" placeholder="Country" />
+                        </label>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        <aside class="cart-panel order-summary" aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Order summary</h2>
+            <dl class="summary-lines">
+                <div>
+                    <dt>Subtotal</dt>
+                    <dd id="cart-subtotal">—</dd>
+                </div>
+                <div>
+                    <dt>Shipping</dt>
+                    <dd id="cart-shipping">Calculated at checkout</dd>
+                </div>
+                <div>
+                    <dt>Tax</dt>
+                    <dd id="cart-tax">Calculated at checkout</dd>
+                </div>
+                <div class="summary-total">
+                    <dt>Total</dt>
+                    <dd id="cart-total">—</dd>
+                </div>
+            </dl>
+
+            <button class="checkout-button" type="button" disabled>Continue to payment</button>
+            <p class="checkout-note">Cart start</p>
+        </aside>
+    </div>
+</section>
