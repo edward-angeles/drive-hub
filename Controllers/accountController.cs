@@ -14,11 +14,16 @@ public class AccountController : Controller
 {
     private readonly FirebaseAuth _firebaseAuth;
     private readonly UserRepository _users;
+    private readonly PartRepository _parts;
 
-    public AccountController(FirebaseApp firebaseApp, UserRepository users)
+    public AccountController(
+        FirebaseApp firebaseApp,
+        UserRepository users,
+        PartRepository parts)
     {
         _firebaseAuth = FirebaseAuth.GetAuth(firebaseApp);
         _users = users;
+        _parts = parts;
     }
 
     [HttpGet]
@@ -174,6 +179,67 @@ public class AccountController : Controller
         ViewBag.Email = User.FindFirst(ClaimTypes.Email)?.Value;
         ViewBag.Role = User.IsInRole("Seller") ? "Seller" : "Buyer";
         return View();
+    }
+
+    [HttpGet]
+    [Authorize]
+    public IActionResult Delete()
+    {
+        ViewBag.IsSeller = User.IsInRole("Seller");
+        return View();
+    }
+
+    [HttpPost]
+    [Authorize]
+    [ActionName("Delete")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed()
+    {
+        var uid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrWhiteSpace(uid))
+            return Forbid();
+
+        if (User.IsInRole("Seller"))
+        {
+            try
+            {
+                await _parts.DeleteBySellerAsync(uid);
+            }
+            catch (Exception)
+            {
+                TempData["Error"] = "Unable to delete your listings. Your account was not deleted. Try again.";
+                return RedirectToAction(nameof(Delete));
+            }
+        }
+
+        try
+        {
+            await _firebaseAuth.DeleteUserAsync(uid);
+        }
+        catch (FirebaseAuthException ex) when (ex.AuthErrorCode == AuthErrorCode.UserNotFound)
+        {
+        }
+        catch (Exception)
+        {
+            TempData["Error"] = "Unable to delete your account. Try again.";
+            return RedirectToAction(nameof(Delete));
+        }
+
+        try
+        {
+            await _users.DeleteAsync(uid);
+        }
+        catch (Exception)
+        {
+            TempData["Error"] = "Your login was removed, but the profile could not be deleted. Try again.";
+            return RedirectToAction(nameof(Delete));
+        }
+
+        await HttpContext.SignOutAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme);
+
+        return RedirectToAction(nameof(Login));
     }
 
     [HttpGet]

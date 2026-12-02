@@ -207,5 +207,36 @@ public class PartRepository(FirestoreDb db)
                 return true;
             });
     }
+
+    // Remove every listing owned by a seller. Order records are stored
+    // separately and are left in place.
+    public async Task DeleteBySellerAsync(string sellerId)
+    {
+        if (string.IsNullOrWhiteSpace(sellerId))
+            return;
+
+        const int batchSize = 450;
+
+        while (true)
+        {
+            var snapshot = await Parts
+                .WhereEqualTo("sellerId", sellerId)
+                .Limit(batchSize)
+                .GetSnapshotAsync();
+
+            if (snapshot.Count == 0)
+                return;
+
+            var batch = db.StartBatch();
+
+            foreach (var document in snapshot.Documents)
+                batch.Delete(document.Reference);
+
+            await batch.CommitAsync();
+
+            if (snapshot.Count < batchSize)
+                return;
+        }
+    }
 }
 

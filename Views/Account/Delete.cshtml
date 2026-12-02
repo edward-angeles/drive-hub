@@ -1,0 +1,24 @@
+@{
+    ViewData["Title"] = "Delete account";
+}
+<section class="profile-content delete-confirmation">
+    <p class="eyebrow">CONFIRM REMOVAL</p>
+    <h2>Delete your account?</h2>
+    @if (ViewBag.IsSeller == true)
+    {
+        <p>This removes your Drive Hub login, profile, and every listing in your inventory. Orders buyers already placed stay in their order history. This cannot be undone.</p>
+    }
+    else
+    {
+        <p>This removes your Drive Hub login and profile. This cannot be undone.</p>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <p class="form-error">@TempData["Error"]</p>
+    }
+    <form asp-action="Delete" method="post" class="profile-actions">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="danger-button">Delete permanently</button>
+        <a asp-action="Profile" class="secondary-button">Cancel</a>
+    </form>
+</section>

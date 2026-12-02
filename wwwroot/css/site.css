@@ -512,6 +512,46 @@
     font-weight: 600;
 }
 
+.profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+}
+
+.profile-actions form {
+    margin: 0;
+}
+
+.danger-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #a32929;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 12px 18px;
+    text-decoration: none;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.danger-button:hover {
+    background: #8b1e1e;
+    color: white;
+}
+
+.delete-confirmation p {
+    margin: 0 0 20px;
+    color: #152235;
+}
+
+.form-error {
+    color: #a32929;
+    font-weight: 600;
+}
+
 @media (max-width: 700px) {
     .profile-layout {
         grid-template-columns: 1fr;

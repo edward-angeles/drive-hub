@@ -25,6 +25,14 @@ public class UserRepository(FirestoreDb db)
         await Users.Document(user.Id).SetAsync(ToData(user));
     }
 
+    public async Task DeleteAsync(string uid)
+    {
+        if (string.IsNullOrWhiteSpace(uid))
+            return;
+
+        await Users.Document(uid).DeleteAsync();
+    }
+
     private static ApplicationUser FromSnapshot(DocumentSnapshot snapshot)
     {
         var data = snapshot.ToDictionary();

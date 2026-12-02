@@ -30,9 +30,12 @@
             <div><dt>Email address</dt><dd>@ViewBag.Email</dd></div>
             <div><dt>Account role</dt><dd>@ViewBag.Role</dd></div>
         </dl>
-        <form asp-controller="Account" asp-action="Logout" method="post">
-            @Html.AntiForgeryToken()
-            <button type="submit" class="secondary-button">Sign out</button>
-        </form>
+        <div class="profile-actions">
+            <form asp-controller="Account" asp-action="Logout" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="secondary-button">Sign out</button>
+            </form>
+            <a asp-action="Delete" class="danger-button">Delete account</a>
+        </div>
     </section>
 </section>
