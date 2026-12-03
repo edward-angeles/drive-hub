@@ -111,8 +111,19 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Serve existing wwwroot files
-app.UseStaticFiles();
+// Serve existing wwwroot files.
+// JS modules import each other without a version query (e.g. "./firebase.js"),
+// so tell browsers to re-check them on every load instead of reusing stale copies.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+        }
+    }
+});
 
 app.UseRouting();
 
