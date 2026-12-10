@@ -4,10 +4,25 @@
     var initial = string.IsNullOrWhiteSpace(displayName)
         ? "U"
         : char.ToUpper(displayName.Trim()[0]).ToString();
+    var photoUrl = ViewBag.PhotoUrl as string;
+    var openFlag = TempData["OpenProfileEditor"];
+    var openEditor = openFlag is true ||
+        string.Equals(openFlag?.ToString(), "True", StringComparison.OrdinalIgnoreCase);
+    var editorName = TempData["ProfileName"] as string ?? displayName ?? "";
+    var editorEmail = TempData["ProfileEmail"] as string ?? ViewBag.Email as string ?? "";
 }
 <section class="profile-layout">
     <aside class="profile-menu">
-        <div class="profile-avatar">@initial</div>
+        <div class="profile-avatar">
+            @if (!string.IsNullOrWhiteSpace(photoUrl))
+            {
+                <img src="@photoUrl" alt="@displayName" />
+            }
+            else
+            {
+                @initial
+            }
+        </div>
         <h1>@ViewBag.DisplayName</h1>
         <p>@ViewBag.Role account</p>
         <nav>
@@ -25,11 +40,53 @@
     <section class="profile-content">
         <p class="eyebrow">ACCOUNT DETAILS</p>
         <h2>Profile information</h2>
+        @if (TempData["Success"] != null)
+        {
+            <div class="seller-alert success">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="seller-alert error">@TempData["Error"]</div>
+        }
         <dl>
             <div><dt>Full name</dt><dd>@ViewBag.DisplayName</dd></div>
             <div><dt>Email address</dt><dd>@ViewBag.Email</dd></div>
             <div><dt>Account role</dt><dd>@ViewBag.Role</dd></div>
         </dl>
+        <button type="button"
+                id="open-profile-editor"
+                class="secondary-button"
+                @(openEditor ? "hidden" : null)>
+            Update Profile
+        </button>
+        <div id="profile-editor" class="profile-editor" @(openEditor ? null : "hidden")>
+            <form asp-action="UpdateProfile" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <label>
+                    Full name
+                    <input name="fullName" value="@editorName" maxlength="60" required />
+                </label>
+                <label>
+                    Email address
+                    <input name="email" type="email" value="@editorEmail" maxlength="60" required />
+                </label>
+                <label class="profile-file">
+                    Profile photo
+                    <input id="profile-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />
+                </label>
+                <div class="profile-editor-actions">
+                    <button type="submit" class="secondary-button">Save profile</button>
+                    <button type="button" id="close-profile-editor" class="secondary-button">Cancel</button>
+                </div>
+            </form>
+            @if (!string.IsNullOrWhiteSpace(photoUrl))
+            {
+                <form asp-action="RemovePhoto" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="secondary-button">Remove photo</button>
+                </form>
+            }
+        </div>
         <div class="profile-actions">
             <form asp-controller="Account" asp-action="Logout" method="post">
                 @Html.AntiForgeryToken()
@@ -39,3 +96,25 @@
         </div>
     </section>
 </section>
+
+<script>
+(function () {
+    const openButton = document.getElementById("open-profile-editor");
+    const editor = document.getElementById("profile-editor");
+    const closeButton = document.getElementById("close-profile-editor");
+
+    if (!openButton || !editor)
+        return;
+
+    openButton.addEventListener("click", () => {
+        editor.hidden = false;
+        openButton.hidden = true;
+        editor.querySelector("input[name='fullName']")?.focus();
+    });
+
+    closeButton?.addEventListener("click", () => {
+        editor.hidden = true;
+        openButton.hidden = false;
+    });
+})();
+</script>

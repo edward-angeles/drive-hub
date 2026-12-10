@@ -55,4 +55,8 @@ public class ApplicationUser
     public UserRole? Role { get; set; }
 
     public ShippingAddress? DefaultShippingAddress { get; set; }
+
+    public string PhotoUrl { get; set; } = "";
+
+    public string PhotoPath { get; set; } = "";
 }
