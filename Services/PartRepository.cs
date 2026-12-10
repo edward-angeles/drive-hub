@@ -6,6 +6,8 @@ namespace DriveHub.Services;
 
 public class PartRepository(FirestoreDb db)
 {
+    public const int MarketplaceLimit = 15;
+
     private CollectionReference Parts => db.Collection("parts");
 
     // Convert a Firestore document into a CarPart.
@@ -59,8 +61,37 @@ public class PartRepository(FirestoreDb db)
             VehicleMakeId = GetNullableInt("vehicleMakeId"),
             VehicleMakeName = Get("vehicleMakeName", ""),
             VehicleModelId = GetNullableInt("vehicleModelId"),
-            VehicleModelName = Get("vehicleModelName", "")
+            VehicleModelName = Get("vehicleModelName", ""),
+
+            ImageUrls = GetStringList(data, "imageUrls"),
+            ImagePaths = GetStringList(data, "imagePaths")
         };
+    }
+
+    private static List<string> GetStringList(
+        IDictionary<string, object> data,
+        string key)
+    {
+        if (!data.TryGetValue(key, out var value) || value is null)
+            return new List<string>();
+
+        if (value is string text)
+            return string.IsNullOrWhiteSpace(text)
+                ? new List<string>()
+                : new List<string> { text };
+
+        if (value is not System.Collections.IEnumerable items)
+            return new List<string>();
+
+        var paths = new List<string>();
+
+        foreach (var item in items)
+        {
+            if (item is string path && !string.IsNullOrWhiteSpace(path))
+                paths.Add(path);
+        }
+
+        return paths;
     }
 
     // Convert a CarPart into Firestore fields.
@@ -89,11 +120,71 @@ public class PartRepository(FirestoreDb db)
             ["vehicleMakeId"] = part.VehicleMakeId,
             ["vehicleMakeName"] = part.VehicleMakeName,
             ["vehicleModelId"] = part.VehicleModelId,
-            ["vehicleModelName"] = part.VehicleModelName
+            ["vehicleModelName"] = part.VehicleModelName,
+
+            ["imageUrls"] = part.ImageUrls ?? new List<string>(),
+            ["imagePaths"] = part.ImagePaths ?? new List<string>()
         };
     }
 
     // PUBLIC MARKETPLACE
+    // Reads at most MarketplaceLimit documents. Equality filters and the
+    // price ceiling run in Firestore. Text search can only see that page.
+    public async Task<List<CarPart>> GetMarketplaceAsync(
+        string? search,
+        PartType? category,
+        int? vehicleYear,
+        int? vehicleMakeId,
+        int? vehicleModelId,
+        PartCondition? condition,
+        decimal? maxPrice)
+    {
+        Query query = Parts;
+
+        if (category.HasValue)
+            query = query.WhereEqualTo("category", (int)category.Value);
+
+        if (condition.HasValue)
+            query = query.WhereEqualTo("condition", (int)condition.Value);
+
+        if (vehicleYear.HasValue)
+            query = query.WhereEqualTo("vehicleYear", vehicleYear.Value);
+
+        if (vehicleMakeId.HasValue)
+            query = query.WhereEqualTo("vehicleMakeId", vehicleMakeId.Value);
+
+        if (vehicleModelId.HasValue)
+            query = query.WhereEqualTo("vehicleModelId", vehicleModelId.Value);
+
+        if (maxPrice.HasValue)
+        {
+            var cents = decimal.ToInt64(maxPrice.Value * 100m);
+            query = query
+                .WhereLessThanOrEqualTo("priceCents", cents)
+                .OrderBy("priceCents");
+        }
+
+        query = query.Limit(MarketplaceLimit);
+
+        var snapshot = await query.GetSnapshotAsync();
+        var parts = snapshot.Documents
+            .Select(FromSnapshot)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            parts = parts.Where(part =>
+                part.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                part.Manufacturer.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                part.PartNumber.Contains(search, StringComparison.OrdinalIgnoreCase)
+            ).ToList();
+        }
+
+        return parts
+            .OrderBy(part => part.Name)
+            .ToList();
+    }
+
     public async Task<List<CarPart>> GetAllAsync()
     {
         var snapshot = await Parts.GetSnapshotAsync();
@@ -140,11 +231,15 @@ public class PartRepository(FirestoreDb db)
         if (string.IsNullOrWhiteSpace(sellerId))
             throw new ArgumentException("Seller ID is required.");
 
-        part.Id = "";
         part.SellerId = sellerId;
 
-        await Parts.AddAsync(ToData(part));
+        if (string.IsNullOrWhiteSpace(part.Id))
+            part.Id = Parts.Document().Id;
+
+        await Parts.Document(part.Id).SetAsync(ToData(part));
     }
+
+    public string NewId() => Parts.Document().Id;
 
     // UPDATE ONLY IF THE SELLER OWNS THE PART
     public async Task<bool> UpdateForSellerAsync(

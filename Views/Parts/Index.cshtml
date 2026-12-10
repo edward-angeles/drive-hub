@@ -11,8 +11,8 @@
 }
 
 <section class="hero marketplace-hero">
-    <p class="eyebrow">DRIVE HUB MARKETPLACE</p>
-    <h1>Find the right part.</h1>
+    <p class="eyebrow">MARKETPLACE</p>
+    <h1>Find the right part</h1>
     <p>Browse car parts by brand, category, condition, and compatible vehicle.</p>
 </section>
 
@@ -76,11 +76,19 @@
 
 </form>
 
+<p class="listing-limit">Showing up to @ViewBag.ListingLimit listings.</p>
+
 <div class="grid">
 
     @foreach (var part in Model)
     {
         <article class="card">
+
+            @if (part.ImageUrls.FirstOrDefault() is string cover &&
+                 !string.IsNullOrWhiteSpace(cover))
+            {
+                <img class="card-cover" src="@cover" alt="@part.Name" />
+            }
 
             <span class="eyebrow">
                 @part.Category • @part.Condition

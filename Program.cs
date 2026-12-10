@@ -7,6 +7,16 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 32 * 1024 * 1024;
+});
+
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = 32 * 1024 * 1024;
+});
+
 // ========================================
 // MVC
 // ========================================
@@ -43,6 +53,14 @@ if (string.IsNullOrWhiteSpace(credentialPath) || !File.Exists(credentialPath))
         "Set Firebase:CredentialPath to your service account JSON file.");
 }
 
+var storageBucket = builder.Configuration["Firebase:StorageBucket"];
+
+if (string.IsNullOrWhiteSpace(storageBucket))
+{
+    throw new InvalidOperationException(
+        "Set Firebase:StorageBucket using dotnet user-secrets before running.");
+}
+
 var credential = CredentialFactory
     .FromFile<ServiceAccountCredential>(credentialPath)
     .ToGoogleCredential();
@@ -53,6 +71,9 @@ builder.Services.AddSingleton(new FirestoreDbBuilder
     ProjectId = projectId,
     GoogleCredential = credential
 }.Build());
+
+builder.Services.AddSingleton(
+    new FirebaseStorageService(credential, storageBucket));
 
 // Firestore repositories
 builder.Services.AddSingleton<PartRepository>();

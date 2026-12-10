@@ -91,5 +91,10 @@ public class CarPart
 
     [StringLength(100)]
     public string VehicleModelName { get; set; } = "";
+
+    // Ordered listing photos. Index 0 is the marketplace cover.
+    public List<string> ImageUrls { get; set; } = new();
+
+    public List<string> ImagePaths { get; set; } = new();
 }
 
