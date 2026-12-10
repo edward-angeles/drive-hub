@@ -1,41 +1,135 @@
 @model CarPart
+@using System.Text.Encodings.Web
+@using System.Text.Json
 
 @{
     ViewData["Title"] = Model.Name;
+    var carouselJson = JsonSerializer.Serialize(
+        Model.ImageUrls,
+        new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.Default
+        });
+    var inStock = Model.Quantity > 0;
+    var maxQuantity = Math.Min(Model.Quantity, 99);
+    var vehicleNamed = Model.VehicleYear.HasValue &&
+        !string.IsNullOrWhiteSpace(Model.VehicleMakeName);
 }
 
-<div class="breadcrumb"><a asp-action="Index">Marketplace</a><span>/</span><span>@Model.Name</span></div>
-<div class="detail-layout">
-<section class="detail-card">
-    <div class="detail-visual">
-        <span>@Model.Category</span>
-        <strong>@Model.Manufacturer</strong>
-    </div>
-</section>
-<section class="detail-info">
-    <span class="eyebrow">@Model.Category • @Model.Condition</span>
-    <h1>@Model.Name</h1>
-    <p class="detail-subtitle">@Model.Manufacturer · @Model.PartNumber</p>
-    <h2 class="detail-price">@Model.Price.ToString("C")</h2>
-    <div class="stock-line @(Model.Quantity == 0 ? "out" : "")">@((Model.Quantity == 0) ? "Out of stock" : $"{Model.Quantity} in stock")</div>
-
-
-    <h3>Specifications</h3>
-    <div class="spec-grid">
-        <div><span>Grade</span><strong>@Model.Grade</strong></div>
-        <div><span>Quality score</span><strong>@Model.QualityScore/100</strong></div>
-        <div><span>Warranty</span><strong>@Model.WarrantyMonths months</strong></div>
-        @if (Model.MileageKm.HasValue) { <div><span>Mileage</span><strong>@Model.MileageKm.Value.ToString("N0") km</strong></div> }
-    </div>
-    <h3>Compatible vehicle</h3>
-    @if (Model.VehicleYear.HasValue && !string.IsNullOrWhiteSpace(Model.VehicleMakeName))
-    {
-        <p class="compatibility">@Model.VehicleYear @Model.VehicleMakeName @Model.VehicleModelName</p>
-        <small>Seller-declared fitment. Verify compatibility before purchase.</small>
-    }
-    else
-    { <p>No compatible vehicle specified.</p> }
-    <h3>Description</h3>
-    <p>@Model.Description</p>
-</section>
+<div class="breadcrumb">
+    <a asp-action="Index">Marketplace</a>
+    <span>/</span>
+    <span>@Model.Name</span>
 </div>
+
+@if (TempData["Error"] != null)
+{
+    <div class="seller-alert error">@TempData["Error"]</div>
+}
+
+<div class="detail-layout">
+    <section class="detail-card">
+        @if (Model.ImageUrls.Count > 0)
+        {
+            <div class="detail-carousel">
+                <img id="listing-carousel-image" src="@Model.ImageUrls[0]" alt="@Model.Name" />
+                @if (Model.ImageUrls.Count > 1)
+                {
+                    <div class="detail-thumbs" id="listing-thumbs">
+                        @for (var i = 0; i < Model.ImageUrls.Count; i++)
+                        {
+                            <button type="button" class="detail-thumb @(i == 0 ? "is-active" : "")" data-index="@i">
+                                <img src="@Model.ImageUrls[i]" alt="Photo @(i + 1) of @Model.Name" />
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+            <script type="application/json" id="listing-carousel-data">@Html.Raw(carouselJson)</script>
+        }
+        else
+        {
+            <div class="detail-visual">
+                <span>@Model.Category</span>
+                <strong>@Model.Manufacturer</strong>
+            </div>
+        }
+    </section>
+
+    <section class="detail-info">
+        <span class="eyebrow">@Model.Category · @Model.Condition</span>
+        <h1>@Model.Name</h1>
+        <p class="detail-subtitle">@Model.Manufacturer · Part @Model.PartNumber</p>
+        <p class="detail-price">@Model.Price.ToString("C")</p>
+        <p class="stock-line @(inStock ? "" : "out")">
+            @(inStock ? $"{Model.Quantity} in stock" : "Out of stock")
+        </p>
+
+        @if (User.Identity?.IsAuthenticated != true)
+        {
+            <a class="button" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path">Log in to add to cart</a>
+        }
+        else if (inStock)
+        {
+            <form asp-controller="Cart" asp-action="Add" method="post" class="purchase-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="partId" value="@Model.Id" />
+                <label>
+                    Quantity
+                    <input type="number" name="quantity" min="1" max="@maxQuantity" value="1" />
+                </label>
+                <button type="submit">Add to cart</button>
+            </form>
+        }
+
+        <h2>About this part</h2>
+        <p class="detail-description">@(string.IsNullOrWhiteSpace(Model.Description) ? "The seller did not add a description." : Model.Description.Trim())</p>
+
+        <h2>Seller details</h2>
+        <dl class="spec-grid">
+            <div><dt>Manufacturer</dt><dd>@Model.Manufacturer</dd></div>
+            <div><dt>Part number</dt><dd>@Model.PartNumber</dd></div>
+            <div><dt>Category</dt><dd>@Model.Category</dd></div>
+            <div><dt>Condition</dt><dd>@Model.Condition</dd></div>
+            <div><dt>Grade</dt><dd>@Model.Grade</dd></div>
+            <div><dt>Quality score</dt><dd>@Model.QualityScore/100</dd></div>
+            <div><dt>Warranty</dt><dd>@Model.WarrantyMonths months</dd></div>
+            <div><dt>Mileage</dt><dd>@(Model.MileageKm.HasValue ? $"{Model.MileageKm.Value:N0} km" : "Not specified")</dd></div>
+            <div><dt>Quantity available</dt><dd>@Model.Quantity</dd></div>
+            <div>
+                <dt>Fits</dt>
+                <dd>@(vehicleNamed ? $"{Model.VehicleYear} {Model.VehicleMakeName} {Model.VehicleModelName}" : "Not specified")</dd>
+            </div>
+        </dl>
+        @if (vehicleNamed)
+        {
+            <p class="fitment-note">Fitment is declared by the seller. Confirm it before you buy.</p>
+        }
+    </section>
+</div>
+
+<script>
+(function () {
+    const data = document.getElementById("listing-carousel-data");
+    if (!data)
+        return;
+
+    const urls = JSON.parse(data.textContent || "[]");
+    const image = document.getElementById("listing-carousel-image");
+    const thumbs = [...document.querySelectorAll(".detail-thumb")];
+    if (!image || !Array.isArray(urls) || urls.length < 2)
+        return;
+
+    function show(nextIndex) {
+        const index = (nextIndex + urls.length) % urls.length;
+        image.src = urls[index];
+        thumbs.forEach((thumb, thumbIndex) => {
+            thumb.classList.toggle("is-active", thumbIndex === index);
+        });
+    }
+
+    thumbs.forEach(thumb => {
+        thumb.addEventListener("click", () => show(Number(thumb.dataset.index)));
+    });
+})();
+</script>
