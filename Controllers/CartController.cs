@@ -13,12 +13,19 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
         return User.FindFirstValue(
             ClaimTypes.NameIdentifier);
     }
-    public IActionResult Index()
+    public async Task<IActionResult> Index()
     {
         var buyerId = GetUserId();
-        if(string.IsNullOrWhiteSpace(buyerId))
+        if (string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
-            var items = cartRepository.GetByBuyerUidAsync(buyerId);
+
+        var items = await cartRepository.GetByBuyerUidAsync(buyerId);
+        foreach (var item in items)
+        {
+            var part = await partRepository.GetAsync(item.PartId);
+            item.AvailableQuantity = Math.Max(0, part?.Quantity ?? 0);
+        }
+
         return View(items);
     }
     [HttpPost]
@@ -33,14 +40,17 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
         var part = await partRepository.GetAsync(partId);
         if(part == null)
             return NotFound();
-            if(part.Quantity <= 0)
+            if (part.Quantity <= 0)
         {
-            TempData["ErrorMessage"] = "The part is out of stock.";
-            return RedirectToAction(nameof(Index));
+            TempData["Error"] = "This part is out of stock.";
+            return RedirectToAction("Details", "Parts", new { id = partId });
         }
-        if(quantity < 1)
-        quantity = 1;
+
+        if (quantity < 1)
+            quantity = 1;
+
         await cartRepository.AddAsync(buyerId, part, quantity);
+        TempData["Success"] = $"{part.Name} was added to your cart.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -51,14 +61,33 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
         var buyerId = GetUserId();
         if(string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
-        if(string.IsNullOrWhiteSpace(partId))
+        if (string.IsNullOrWhiteSpace(partId))
             return NotFound();
-        var part = await cartRepository.GetAsync(partId);
-        if(part == null)
+
+        var part = await partRepository.GetAsync(partId);
+        if (part == null)
             return NotFound();
-        if(quantity < 1)
+
+        if (quantity < 1)
             quantity = 1;
-        await cartRepository.UpdateQuantityForBuyerAsync(buyerId, partId, quantity);
+
+        if (quantity > part.Quantity)
+            quantity = part.Quantity;
+
+        if (part.Quantity < 1)
+        {
+            TempData["Error"] = "This part is out of stock.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var updated = await cartRepository.UpdateQuantityForBuyerAsync(
+            buyerId,
+            partId,
+            quantity);
+
+        if (!updated)
+            return NotFound();
+
         return RedirectToAction(nameof(Index));
     }
 
