@@ -16,6 +16,11 @@
 
 <div class="seller-dashboard">
 
+    @if (TempData["Success"] != null)
+    {
+        <div class="seller-alert success">@TempData["Success"]</div>
+    }
+
     <div class="seller-heading">
         <div>
             <p class="seller-eyebrow">DRIVE HUB / SELLER PORTAL</p>

@@ -182,6 +182,7 @@ public class CartRepository(FirestoreDb db)
             PartId = part.Id,
             SellerId = part.SellerId,
             PartName = part.Name,
+            ImageUrl = part.ImageUrls.FirstOrDefault() ?? existing?.ImageUrl ?? "",
             Price = part.Price,
             Quantity = newQuantity,
             AddedAt = existing?.AddedAt ?? DateTime.UtcNow,

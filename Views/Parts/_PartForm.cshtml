@@ -7,16 +7,19 @@
     <label>
         Name
         <input asp-for="Name" />
+        <span asp-validation-for="Name"></span>
     </label>
 
     <label>
         Manufacturer
         <input asp-for="Manufacturer" />
+        <span asp-validation-for="Manufacturer"></span>
     </label>
 
     <label>
         Part number
         <input asp-for="PartNumber" />
+        <span asp-validation-for="PartNumber"></span>
     </label>
 
     <label>
@@ -43,6 +46,7 @@
     <label>
         Quality score (0–100)
         <input asp-for="QualityScore" type="number" />
+        <span asp-validation-for="QualityScore"></span>
     </label>
 
     <label>
@@ -50,26 +54,31 @@
         <input asp-for="Price"
                type="number"
                step="0.01" />
+        <span asp-validation-for="Price"></span>
     </label>
 
     <label>
         Quantity
         <input asp-for="Quantity" type="number" />
+        <span asp-validation-for="Quantity"></span>
     </label>
 
     <label>
         Warranty (months)
         <input asp-for="WarrantyMonths" type="number" />
+        <span asp-validation-for="WarrantyMonths"></span>
     </label>
 
     <label>
         Mileage (km, optional)
         <input asp-for="MileageKm" type="number" />
+        <span asp-validation-for="MileageKm"></span>
     </label>
 
     <label>
         Description
         <textarea asp-for="Description"></textarea>
+        <span asp-validation-for="Description"></span>
     </label>
 
     <!-- VEHICLE COMPATIBILITY -->
@@ -86,6 +95,7 @@
                 <option value="@year">@year</option>
             }
         </select>
+        <span asp-validation-for="VehicleYear"></span>
     </label>
 
     <label>
@@ -93,6 +103,7 @@
         <select asp-for="VehicleMakeId" id="VehicleMakeId">
             <option value="">Loading manufacturers...</option>
         </select>
+        <span asp-validation-for="VehicleMakeId"></span>
     </label>
 
     <label>
@@ -100,8 +111,40 @@
         <select asp-for="VehicleModelId" id="VehicleModelId">
             <option value="">Select a year and manufacturer</option>
         </select>
+        <span asp-validation-for="VehicleModelId"></span>
     </label>
 
+</div>
+
+<div class="image-editor">
+    <p class="eyebrow">Photos</p>
+    <p class="image-help">Add up to 6 images. The first image is the cover on the marketplace card and the listing.</p>
+    <div id="listing-image-previews" class="image-previews">
+        @for (var i = 0; i < Model.ImagePaths.Count; i++)
+        {
+            var imageUrl = i < Model.ImageUrls.Count ? Model.ImageUrls[i] : "";
+            if (string.IsNullOrWhiteSpace(imageUrl))
+            {
+                continue;
+            }
+
+            <figure class="image-thumb" data-path="@Model.ImagePaths[i]">
+                <img src="@imageUrl" alt="" />
+                <input type="hidden" name="keptPaths" value="@Model.ImagePaths[i]" />
+                <div class="thumb-actions">
+                    <button type="button" class="thumb-cover">Make cover</button>
+                    <button type="button" class="thumb-remove">Remove</button>
+                </div>
+            </figure>
+        }
+    </div>
+    <label class="image-file-label" for="listing-images">Add images</label>
+    <input id="listing-images"
+           type="file"
+           name="images"
+           accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+           multiple />
+    <p id="listing-image-error" class="field-error" hidden></p>
 </div>
 
 <div class="form-actions">
@@ -343,5 +386,200 @@
     } else {
         initializeVehicleSelectors();
     }
+})();
+</script>
+
+<script>
+(function () {
+    const previews = document.getElementById("listing-image-previews");
+    const input = document.getElementById("listing-images");
+    const error = document.getElementById("listing-image-error");
+
+    if (!previews || !input || !error)
+        return;
+
+    const form = input.closest("form");
+    const files = [];
+    const maxImages = 6;
+    const maxBytes = 5 * 1024 * 1024;
+
+    function showError(message) {
+        error.hidden = !message;
+        error.textContent = message || "";
+    }
+
+    function validate(file) {
+        const name = file.name.toLowerCase();
+        const extensionOk = name.endsWith(".jpg") ||
+            name.endsWith(".jpeg") ||
+            name.endsWith(".png") ||
+            name.endsWith(".webp");
+        const typeOk = file.type === "image/jpeg" ||
+            file.type === "image/png" ||
+            file.type === "image/webp";
+
+        if (!extensionOk || !typeOk)
+            return "Images must be JPEG, PNG, or WebP.";
+
+        if (file.size > maxBytes)
+            return "Each image must be 5 MB or smaller.";
+
+        return "";
+    }
+
+    function syncInput() {
+        const data = new DataTransfer();
+        files.forEach(file => data.items.add(file));
+        input.files = data.files;
+    }
+
+    function refreshCovers() {
+        const figures = [...previews.querySelectorAll(".image-thumb")];
+
+        figures.forEach((figure, index) => {
+            figure.classList.toggle("is-cover", index === 0);
+            let badge = figure.querySelector(".cover-badge");
+
+            if (index === 0) {
+                if (!badge) {
+                    badge = document.createElement("span");
+                    badge.className = "cover-badge";
+                    badge.textContent = "Cover";
+                    figure.prepend(badge);
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        });
+    }
+
+    function appendNewFigure(file, index) {
+        const figure = document.createElement("figure");
+        figure.className = "image-thumb";
+        figure.dataset.index = String(index);
+
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        img.alt = "";
+
+        const actions = document.createElement("div");
+        actions.className = "thumb-actions";
+
+        const cover = document.createElement("button");
+        cover.type = "button";
+        cover.className = "thumb-cover";
+        cover.textContent = "Make cover";
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "thumb-remove";
+        remove.textContent = "Remove";
+
+        actions.append(cover, remove);
+        figure.append(img, actions);
+        previews.appendChild(figure);
+    }
+
+    function removeNew(figure) {
+        const index = Number(figure.dataset.index);
+        const img = figure.querySelector("img");
+
+        if (img && img.src.startsWith("blob:"))
+            URL.revokeObjectURL(img.src);
+
+        files.splice(index, 1);
+        figure.remove();
+
+        previews.querySelectorAll("[data-index]").forEach(item => {
+            const current = Number(item.dataset.index);
+            if (current > index)
+                item.dataset.index = String(current - 1);
+        });
+
+        syncInput();
+    }
+
+    input.addEventListener("change", () => {
+        let message = "";
+
+        for (const file of input.files) {
+            if (previews.querySelectorAll(".image-thumb").length >= maxImages) {
+                message = "A listing can have at most 6 images.";
+                break;
+            }
+
+            const problem = validate(file);
+            if (problem) {
+                message = problem;
+                continue;
+            }
+
+            files.push(file);
+            appendNewFigure(file, files.length - 1);
+        }
+
+        syncInput();
+        showError(message);
+        refreshCovers();
+    });
+
+    previews.addEventListener("click", event => {
+        const button = event.target.closest("button");
+        if (!button)
+            return;
+
+        const figure = button.closest(".image-thumb");
+        if (!figure)
+            return;
+
+        if (button.classList.contains("thumb-remove")) {
+            if (figure.dataset.path)
+                figure.remove();
+            else
+                removeNew(figure);
+
+            refreshCovers();
+            showError("");
+        }
+
+        if (button.classList.contains("thumb-cover")) {
+            previews.prepend(figure);
+            refreshCovers();
+        }
+    });
+
+    if (form) {
+        form.addEventListener("submit", event => {
+            syncInput();
+
+            const figures = [...previews.querySelectorAll(".image-thumb")];
+
+            if (figures.length < 1) {
+                event.preventDefault();
+                showError("Add at least one image.");
+                return;
+            }
+
+            if (figures.length > maxImages) {
+                event.preventDefault();
+                showError("A listing can have at most 6 images.");
+                return;
+            }
+
+            form.querySelectorAll('input[name="imageOrder"]').forEach(item => item.remove());
+
+            figures.forEach(figure => {
+                const hidden = document.createElement("input");
+                hidden.type = "hidden";
+                hidden.name = "imageOrder";
+                hidden.value = figure.dataset.path
+                    ? `existing:${figure.dataset.path}`
+                    : `new:${figure.dataset.index}`;
+                form.appendChild(hidden);
+            });
+        });
+    }
+
+    refreshCovers();
 })();
 </script>

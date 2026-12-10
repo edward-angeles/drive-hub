@@ -24,6 +24,8 @@ public class CartItem
 
     public string SellerId { get; set; } = "";
 
+    public int AvailableQuantity { get; set; }
+
     public DateTime AddedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

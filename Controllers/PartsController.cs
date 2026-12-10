@@ -8,8 +8,11 @@ namespace DriveHub.Controllers;
 
 public class PartsController(
     PartRepository repo,
-    VehicleApiService vehicleApi) : Controller
+    VehicleApiService vehicleApi,
+    FirebaseStorageService storage) : Controller
 {
+    private const long MaxListingUploadBytes = 32 * 1024 * 1024;
+
     // PUBLIC MARKETPLACE
     public async Task<IActionResult> Index(
         string? search,
@@ -20,64 +23,14 @@ public class PartsController(
         PartCondition? condition,
         decimal? price)
     {
-        var parts = await repo.GetAllAsync();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            parts = parts.Where(part =>
-                part.Name.Contains(
-                    search,
-                    StringComparison.OrdinalIgnoreCase) ||
-                part.Manufacturer.Contains(
-                    search,
-                    StringComparison.OrdinalIgnoreCase) ||
-                part.PartNumber.Contains(
-                    search,
-                    StringComparison.OrdinalIgnoreCase)
-            ).ToList();
-        }
-
-        if (category.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.Category == category.Value
-            ).ToList();
-        }
-
-        if(condition.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.Condition == condition.Value
-            ).ToList();
-        }
-
-        if(price.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.Price <= price.Value
-            ).ToList();
-        }
-
-        if (vehicleYear.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.VehicleYear == vehicleYear.Value
-            ).ToList();
-        }
-
-        if (vehicleMakeId.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.VehicleMakeId == vehicleMakeId.Value
-            ).ToList();
-        }
-
-        if (vehicleModelId.HasValue)
-        {
-            parts = parts.Where(part =>
-                part.VehicleModelId == vehicleModelId.Value
-            ).ToList();
-        }
+        var parts = await repo.GetMarketplaceAsync(
+            search,
+            category,
+            vehicleYear,
+            vehicleMakeId,
+            vehicleModelId,
+            condition,
+            price);
 
         ViewBag.Search = search;
         ViewBag.Category = category;
@@ -85,7 +38,8 @@ public class PartsController(
         ViewBag.VehicleMakeId = vehicleMakeId;
         ViewBag.VehicleModelId = vehicleModelId;
         ViewBag.Condition = condition;
-        ViewBag.Price = price; 
+        ViewBag.Price = price;
+        ViewBag.ListingLimit = PartRepository.MarketplaceLimit;
 
         return View(parts);
     }
@@ -198,23 +152,56 @@ public class PartsController(
     [Authorize(Roles = "Seller")]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxListingUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxListingUploadBytes)]
     public async Task<IActionResult> Create(
         [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,VehicleYear,VehicleMakeId,VehicleModelId")]
-        CarPart part)
+        CarPart part,
+        List<IFormFile>? images,
+        List<string>? imageOrder)
     {
         var sellerId = GetSellerId();
 
         if (sellerId == null)
             return Forbid();
 
-        if (!ModelState.IsValid)
+        var files = ListingImages.UsableFiles(images);
+        var arranged = ListingImages.TryArrange(
+            Array.Empty<string>(),
+            files,
+            imageOrder,
+            null,
+            out var slots,
+            out var imageError);
+
+        if (!arranged && imageError != null)
+            ModelState.AddModelError(string.Empty, imageError);
+
+        if (!ModelState.IsValid || !await ValidateVehicleAsync(part))
             return View(part);
 
-        if (!await ValidateVehicleAsync(part))
+        part.Id = repo.NewId();
+        var uploaded = new List<StoredImage>();
+
+        try
+        {
+            uploaded = await UploadSlotsAsync(part.Id, files, slots);
+            ApplyImages(part, null, slots, uploaded);
+
+            await repo.AddForSellerAsync(part, sellerId);
+        }
+        catch (Exception)
+        {
+            await storage.DeleteAsync(uploaded.Select(item => item.Path));
+            ModelState.AddModelError(
+                string.Empty,
+                "The images could not be saved. Please try again.");
+            part.ImageUrls = new List<string>();
+            part.ImagePaths = new List<string>();
             return View(part);
+        }
 
-        await repo.AddForSellerAsync(part, sellerId);
-
+        TempData["Success"] = "The product was added.";
         return RedirectToAction(nameof(Manage));
     }
 
@@ -243,10 +230,15 @@ public class PartsController(
     [Authorize(Roles = "Seller")]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxListingUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxListingUploadBytes)]
     public async Task<IActionResult> Edit(
         string id,
         [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,VehicleYear,VehicleMakeId,VehicleModelId")]
-        CarPart part)
+        CarPart part,
+        List<IFormFile>? images,
+        List<string>? imageOrder,
+        List<string>? keptPaths)
     {
         var sellerId = GetSellerId();
 
@@ -255,18 +247,68 @@ public class PartsController(
 
         part.Id = id;
 
-        if (!ModelState.IsValid)
-            return View(part);
+        var existing = await repo.GetAsync(id);
 
-        if (!await ValidateVehicleAsync(part))
-            return View(part);
-
-        var updated = await repo.UpdateForSellerAsync(
-            part,
-            sellerId);
-
-        if (!updated)
+        if (existing == null)
             return NotFound();
+
+        if (existing.SellerId != sellerId)
+            return Forbid();
+
+        var files = ListingImages.UsableFiles(images);
+        var arranged = ListingImages.TryArrange(
+            existing.ImagePaths,
+            files,
+            imageOrder,
+            keptPaths,
+            out var slots,
+            out var imageError);
+
+        if (!arranged && imageError != null)
+            ModelState.AddModelError(string.Empty, imageError);
+
+        if (!ModelState.IsValid || !await ValidateVehicleAsync(part))
+        {
+            RestoreKeptImages(part, existing, arranged ? slots : null);
+            return View(part);
+        }
+
+        var uploaded = new List<StoredImage>();
+
+        try
+        {
+            uploaded = await UploadSlotsAsync(part.Id, files, slots);
+            ApplyImages(part, existing, slots, uploaded);
+
+            var updated = await repo.UpdateForSellerAsync(part, sellerId);
+
+            if (!updated)
+            {
+                await storage.DeleteAsync(uploaded.Select(item => item.Path));
+                return NotFound();
+            }
+        }
+        catch (Exception)
+        {
+            await storage.DeleteAsync(uploaded.Select(item => item.Path));
+            ModelState.AddModelError(
+                string.Empty,
+                "The images could not be saved. Please try again.");
+            RestoreKeptImages(part, existing, null);
+            return View(part);
+        }
+
+        var removed = existing.ImagePaths
+            .Where(path => !part.ImagePaths.Contains(path))
+            .ToList();
+
+        try
+        {
+            await storage.DeleteAsync(removed);
+        }
+        catch (Exception)
+        {
+        }
 
         return RedirectToAction(nameof(Manage));
     }
@@ -305,6 +347,14 @@ public class PartsController(
         if (sellerId == null)
             return Forbid();
 
+        var part = await repo.GetAsync(id);
+
+        if (part == null)
+            return NotFound();
+
+        if (part.SellerId != sellerId)
+            return Forbid();
+
         var deleted = await repo.DeleteForSellerAsync(
             id,
             sellerId);
@@ -312,7 +362,126 @@ public class PartsController(
         if (!deleted)
             return NotFound();
 
+        try
+        {
+            await storage.DeleteAsync(part.ImagePaths);
+        }
+        catch (Exception)
+        {
+        }
+
         return RedirectToAction(nameof(Manage));
+    }
+
+    private async Task<List<StoredImage>> UploadSlotsAsync(
+        string partId,
+        IReadOnlyList<IFormFile> files,
+        IReadOnlyList<ListingImages.Slot> slots)
+    {
+        var uploaded = new List<StoredImage>();
+        var seen = new HashSet<int>();
+
+        foreach (var slot in slots)
+        {
+            if (slot.FileIndex is not int index || !seen.Add(index))
+                continue;
+
+            uploaded.Add(await storage.UploadListingImageAsync(
+                partId,
+                files[index]));
+        }
+
+        return uploaded;
+    }
+
+    private static void ApplyImages(
+        CarPart part,
+        CarPart? existing,
+        IReadOnlyList<ListingImages.Slot> slots,
+        IReadOnlyList<StoredImage> uploaded)
+    {
+        var urlsByPath = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (existing != null)
+        {
+            for (var i = 0;
+                i < existing.ImagePaths.Count && i < existing.ImageUrls.Count;
+                i++)
+            {
+                urlsByPath[existing.ImagePaths[i]] = existing.ImageUrls[i];
+            }
+        }
+
+        var uploadedByIndex = new Dictionary<int, StoredImage>();
+        var cursor = 0;
+
+        foreach (var slot in slots)
+        {
+            if (slot.FileIndex is not int index ||
+                uploadedByIndex.ContainsKey(index))
+            {
+                continue;
+            }
+
+            if (cursor < uploaded.Count)
+                uploadedByIndex[index] = uploaded[cursor++];
+        }
+
+        part.ImagePaths = new List<string>();
+        part.ImageUrls = new List<string>();
+
+        foreach (var slot in slots)
+        {
+            if (slot.ExistingPath is string path &&
+                urlsByPath.TryGetValue(path, out var url))
+            {
+                part.ImagePaths.Add(path);
+                part.ImageUrls.Add(url);
+                continue;
+            }
+
+            if (slot.FileIndex is int index &&
+                uploadedByIndex.TryGetValue(index, out var stored))
+            {
+                part.ImagePaths.Add(stored.Path);
+                part.ImageUrls.Add(stored.Url);
+            }
+        }
+    }
+
+    private static void RestoreKeptImages(
+        CarPart part,
+        CarPart existing,
+        IReadOnlyList<ListingImages.Slot>? slots)
+    {
+        if (slots == null)
+        {
+            part.ImagePaths = existing.ImagePaths.ToList();
+            part.ImageUrls = existing.ImageUrls.ToList();
+            return;
+        }
+
+        var urlsByPath = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        for (var i = 0;
+            i < existing.ImagePaths.Count && i < existing.ImageUrls.Count;
+            i++)
+        {
+            urlsByPath[existing.ImagePaths[i]] = existing.ImageUrls[i];
+        }
+
+        part.ImagePaths = new List<string>();
+        part.ImageUrls = new List<string>();
+
+        foreach (var slot in slots)
+        {
+            if (slot.ExistingPath is string path &&
+                urlsByPath.TryGetValue(path, out var url))
+            {
+                part.ImagePaths.Add(path);
+                part.ImageUrls.Add(url);
+            }
+        }
     }
 
     // CURRENT AUTHENTICATED SELLER

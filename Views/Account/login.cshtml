@@ -42,9 +42,12 @@
         <a asp-action="Register"
            asp-route-returnUrl="@ViewData["ReturnUrl"]">Register here</a>
     </p>
+    <p>
+            <a asp-action="ForgotPassword">Forgot password?</a>
+        </p>
 
 </div>
 
 @section Scripts {
-    <script type="module" src="~/js/Login.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/login.js" asp-append-version="true"></script>
 }

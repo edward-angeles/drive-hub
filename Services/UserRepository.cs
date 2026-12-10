@@ -33,6 +33,36 @@ public class UserRepository(FirestoreDb db)
         await Users.Document(uid).DeleteAsync();
     }
 
+    public async Task UpdateProfileAsync(
+        string uid,
+        string fullName,
+        string email)
+    {
+        if (string.IsNullOrWhiteSpace(uid))
+            throw new ArgumentException("User ID is required.");
+
+        await Users.Document(uid).UpdateAsync(new Dictionary<string, object>
+        {
+            ["fullName"] = fullName ?? "",
+            ["email"] = email ?? ""
+        });
+    }
+
+    public async Task UpdatePhotoAsync(
+        string uid,
+        string photoUrl,
+        string photoPath)
+    {
+        if (string.IsNullOrWhiteSpace(uid))
+            throw new ArgumentException("User ID is required.");
+
+        await Users.Document(uid).UpdateAsync(new Dictionary<string, object>
+        {
+            ["photoUrl"] = photoUrl ?? "",
+            ["photoPath"] = photoPath ?? ""
+        });
+    }
+
     private static ApplicationUser FromSnapshot(DocumentSnapshot snapshot)
     {
         var data = snapshot.ToDictionary();
@@ -55,7 +85,9 @@ public class UserRepository(FirestoreDb db)
             Id = snapshot.Id,
             FullName = Get("fullName", ""),
             Email = Get("email", ""),
-            Role = role
+            Role = role,
+            PhotoUrl = Get("photoUrl", ""),
+            PhotoPath = Get("photoPath", "")
         };
     }
 
@@ -66,6 +98,8 @@ public class UserRepository(FirestoreDb db)
             ["fullName"] = user.FullName,
             ["email"] = user.Email,
             ["role"] = user.Role == UserRole.Seller ? "Seller" : "Buyer",
+            ["photoUrl"] = user.PhotoUrl ?? "",
+            ["photoPath"] = user.PhotoPath ?? "",
             ["createdAt"] = Timestamp.FromDateTime(DateTime.UtcNow)
         };
     }
