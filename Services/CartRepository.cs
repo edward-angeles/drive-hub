@@ -12,41 +12,18 @@ public class CartRepository(FirestoreDb db)
     {
         var data = snapshot.ToDictionary();
 
-        T Get<T>(string key, T fallback = default!)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value is null)
-            {
-                return fallback;
-            }
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-
-        DateTime GetDate(string key)
-        {
-            if(data.TryGetValue(key, out var value) && value is Timestamp timestamp)
-            {
-                return timestamp.ToDateTime();
-            }
-            else
-            {
-                return DateTime.UtcNow;
-            }
-        }
-
         return new CartItem
         {
             Id = snapshot.Id,
-            BuyerUid = Get("buyerUid", ""),
-            Quantity = Get("quantity", 1),
-            Price = Get("priceCents",   0L)/ 100m,
-            PartName = Get("partName", ""),
-            PartId = Get("partId", ""),
-            ImageUrl = Get("imageUrl", ""),
-            SellerId = Get("sellerId", ""),
-            AddedAt = GetDate("addedAt"),
-            UpdatedAt = GetDate("updatedAt")
+            BuyerUid = FirestoreValues.Get(data, "buyerUid", ""),
+            Quantity = FirestoreValues.Get(data, "quantity", 1),
+            Price = FirestoreValues.Get(data, "priceCents", 0L) / 100m,
+            PartName = FirestoreValues.Get(data, "partName", ""),
+            PartId = FirestoreValues.Get(data, "partId", ""),
+            ImageUrl = FirestoreValues.Get(data, "imageUrl", ""),
+            SellerId = FirestoreValues.Get(data, "sellerId", ""),
+            AddedAt = FirestoreValues.GetTimestamp(data, "addedAt") ?? DateTime.UtcNow,
+            UpdatedAt = FirestoreValues.GetTimestamp(data, "updatedAt") ?? DateTime.UtcNow
         };
     }
 
@@ -64,23 +41,6 @@ public class CartRepository(FirestoreDb db)
             ["addedAt"] = Timestamp.FromDateTime(item.AddedAt.ToUniversalTime()),
             ["updatedAt"] = Timestamp.FromDateTime(item.UpdatedAt.ToUniversalTime())
         };
-    }
-
-    public async Task<List<CartItem>> UpdateQuantityForBuyerAsync(string buyerUid)
-    {
-        var query = CartItems.WhereEqualTo("buyerUid", buyerUid);
-        var snapshot = await query.GetSnapshotAsync();
-
-        return snapshot.Documents
-        .Select(FromSnapshot)
-        .OrderBy(item => item.AddedAt)
-        .ToList();
-    }
-
-    public async Task<CartItem?> GetAsync(string id)
-    {
-        var snapshot = await CartItems.Document(id).GetSnapshotAsync();
-        return snapshot.Exists ? FromSnapshot(snapshot) : null;
     }
 
     public async Task <List<CartItem>> GetByBuyerUidAsync(string buyerUid)

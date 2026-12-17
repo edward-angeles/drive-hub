@@ -43,3 +43,7 @@ export async function postSession(idToken, extras = {}) {
 
     return data;
 }
+
+export function showMessage(element, message) {
+    element.textContent = message;
+}

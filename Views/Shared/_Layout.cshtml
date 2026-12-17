@@ -15,6 +15,7 @@
     <title>@ViewData["Title"] - Drive Hub</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
     <header>
@@ -29,9 +30,6 @@
                 <a asp-controller="Parts" asp-action="Products">Products</a>
                 <a asp-controller="Orders" asp-action="Seller">Orders</a>
                 <a asp-controller="Account" asp-action="Profile">Profile</a>
-                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
-                    <button type="submit">Logout</button>
-                </form>
             }
             else if (User.Identity?.IsAuthenticated == true)
             {
@@ -40,15 +38,18 @@
                 <a asp-controller="Cart" asp-action="Index">Cart</a>
                 <a asp-controller="Orders" asp-action="Index">Orders</a>
                 <a asp-controller="Account" asp-action="Profile">Profile</a>
-                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
-                    <button type="submit">Logout</button>
-                </form>
             }
             else
             {
                 <a asp-controller="Home" asp-action="About">About Us</a>
                 <a asp-controller="Account" asp-action="Login">Log in</a>
                 <a asp-controller="Account" asp-action="Register">Register</a>
+            }
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form id="logoutForm" asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit">Logout</button>
+                </form>
             }
         </nav>
     </header>

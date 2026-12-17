@@ -24,7 +24,8 @@
             }
         </div>
         <h1>@ViewBag.DisplayName</h1>
-        <p>@ViewBag.Role account</p>
+        <br/>
+        <br/>
         <nav>
             @if (ViewBag.Role == "Seller")
             {
@@ -38,8 +39,7 @@
         </nav>
     </aside>
     <section class="profile-content">
-        <p class="eyebrow">ACCOUNT DETAILS</p>
-        <h2>Profile information</h2>
+        <h2 class="fw-bold mb-2">Profile information</h2>
         @if (TempData["Success"] != null)
         {
             <div class="seller-alert success">@TempData["Success"]</div>

@@ -1,0 +1,26 @@
+@model CheckoutSuccessPage
+@{
+    ViewData["Title"] = "Order confirmed";
+}
+
+<section class="cart-page">
+    <div class="cart-heading">
+        @if (Model.Paid)
+        {
+            <h1 class="fw-bold mb-2">Great news!!! </h1>
+            <p> Your order #@Model.OrderNumber was created.</p>
+            <img src="~/images/happy-monkey1.png" alt="Check" class="check-icon" style="width: 400px; height: 400px; align="center" title="Happy Monkey">
+            <br/> <br/>
+            <a class="button" asp-controller="Orders" asp-action="Index">View your orders</a>
+
+        }
+        else
+        {
+            <h1 class="fw-bold mb-2">Payment not completed</h1>
+            <p>This payment was not confirmed, so no order was created.</p>
+            <img src="~/images/scared-monkey.png" alt="Check" class="check-icon" style="width: 400px; height: 400px; align="center" title="Scared Monkey">
+            <br/> <br/>
+            <a class="button" asp-controller="Payment" asp-action="Checkout">Back to checkout</a>
+        }
+    </div>
+</section>

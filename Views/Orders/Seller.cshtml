@@ -8,15 +8,14 @@
     var items = Model ?? new List<OrderItem>();
     var cad = CultureInfo.GetCultureInfo("en-CA");
     var pendingItems = items.Count(x => x.FulfillmentStatus == FulfillmentStatus.Pending);
-    var acceptedItems = items.Count(x => x.FulfillmentStatus == FulfillmentStatus.Accepted);
-    var shippedItems = items.Count(x => x.FulfillmentStatus == FulfillmentStatus.Shipped);
+    var confirmedItems = items.Count(x => x.FulfillmentStatus == FulfillmentStatus.Confirmed);
     var merchandiseValue = items.Sum(x => x.LineTotalCents);
 }
 
 <section class="seller-dashboard">
     <div class="seller-heading">
         <div>
-            <h1 class="fw-bold mb-1">Orders</h1>
+            <h1 class="fw-bold mb-2">Orders</h1>
 
             <p class="text-muted mb-0">
                 Manage customer purchases and fulfillment.
@@ -37,7 +36,7 @@
     <div class="seller-stats">
         <article class="seller-stat-card"><span>Order Items</span><strong>@items.Count</strong><small>All purchased line items</small></article>
         <article class="seller-stat-card"><span>Pending</span><strong>@pendingItems</strong><small>Awaiting your review</small></article>
-        <article class="seller-stat-card"><span>Accepted / Shipped</span><strong>@(acceptedItems + shippedItems)</strong><small>@acceptedItems accepted · @shippedItems shipped</small></article>
+        <article class="seller-stat-card"><span>Confirmed</span><strong>@confirmedItems</strong><small>Confirmed and waiting to complete</small></article>
         <article class="seller-stat-card"><span>Item Value</span><strong>@((merchandiseValue / 100m).ToString("C", cad))</strong><small>Value of listed order items</small></article>
     </div>
 
@@ -62,7 +61,7 @@
                     <thead>
                         <tr>
                             <th>Part</th>
-                            <th>Order</th>
+                            <th>Order #</th>
                             <th>Qty</th>
                             <th>Value</th>
                             <th>Fulfillment</th>
@@ -70,31 +69,36 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @{
+                            var orderNumbers = ViewBag.OrderNumbers as Dictionary<string, string>
+                                ?? new Dictionary<string, string>();
+                        }
                         @foreach (var item in items)
                         {
                             var statusClass = item.FulfillmentStatus switch
                             {
                                 FulfillmentStatus.Pending => "pending",
-                                FulfillmentStatus.Accepted => "accepted",
-                                FulfillmentStatus.Shipped => "shipped",
+                                FulfillmentStatus.Confirmed => "confirmed",
                                 FulfillmentStatus.Completed => "completed",
                                 FulfillmentStatus.Cancelled => "cancelled",
                                 _ => ""
                             };
+                            orderNumbers.TryGetValue(item.OrderId, out var orderNumber);
                             <tr>
-                                <td><strong>@item.PartName</strong><small>Part ID: @item.PartId</small></td>
-                                <td><small>@item.OrderId</small></td>
+                                <td><strong>@item.PartName</strong></td>
+                                <td><small>@(string.IsNullOrWhiteSpace(orderNumber) ? item.OrderId : orderNumber)</small></td>
                                 <td>@item.Quantity</td>
                                 <td>@((item.LineTotalCents / 100m).ToString("C", cad))</td>
                                 <td><span class="fulfillment-status @statusClass">@item.FulfillmentStatus</span></td>
-                                <td class="seller-order-actions">
+                                <td>
+                                    <div class="seller-order-actions">
                                     @if (item.FulfillmentStatus == FulfillmentStatus.Pending)
                                     {
                                         <form asp-controller="Orders" asp-action="UpdateFulfillment" method="post">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="itemId" value="@item.Id" />
-                                            <input type="hidden" name="newStatus" value="Accepted" />
-                                            <button type="submit" class="small-action">Accept</button>
+                                            <input type="hidden" name="newStatus" value="Confirmed" />
+                                            <button type="submit" class="small-action">Confirm</button>
                                         </form>
                                         <form asp-controller="Orders" asp-action="UpdateFulfillment" method="post">
                                             @Html.AntiForgeryToken()
@@ -103,16 +107,7 @@
                                             <button type="submit" class="small-action danger-action">Cancel</button>
                                         </form>
                                     }
-                                    else if (item.FulfillmentStatus == FulfillmentStatus.Accepted)
-                                    {
-                                        <form asp-controller="Orders" asp-action="UpdateFulfillment" method="post">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="itemId" value="@item.Id" />
-                                            <input type="hidden" name="newStatus" value="Shipped" />
-                                            <button type="submit" class="small-action">Mark Shipped</button>
-                                        </form>
-                                    }
-                                    else if (item.FulfillmentStatus == FulfillmentStatus.Shipped)
+                                    else if (item.FulfillmentStatus == FulfillmentStatus.Confirmed)
                                     {
                                         <form asp-controller="Orders" asp-action="UpdateFulfillment" method="post">
                                             @Html.AntiForgeryToken()
@@ -120,11 +115,18 @@
                                             <input type="hidden" name="newStatus" value="Completed" />
                                             <button type="submit" class="small-action">Complete</button>
                                         </form>
+                                        <form asp-controller="Orders" asp-action="UpdateFulfillment" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="itemId" value="@item.Id" />
+                                            <input type="hidden" name="newStatus" value="Cancelled" />
+                                            <button type="submit" class="small-action danger-action">Cancel</button>
+                                        </form>
                                     }
                                     else
                                     {
-                                        <span class="no-order-action">No action</span>
+                                        <span class="finished-action">Finished</span>
                                     }
+                                    </div>
                                 </td>
                             </tr>
                         }

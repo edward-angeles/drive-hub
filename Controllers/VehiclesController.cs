@@ -1,4 +1,4 @@
-
+using DriveHub.Models;
 using DriveHub.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,45 +10,31 @@ public class VehiclesController(
 {
     // GET /api/vehicles/makes
     [HttpGet("makes")]
-    public async Task<IActionResult> GetMakes()
+    public Task<IActionResult> GetMakes()
     {
-        try
-        {
-            var makes = await vehicleService.GetMakesAsync();
-            return Ok(makes);
-        }
-        catch (HttpRequestException)
-        {
-            return StatusCode(503,
-                new { error = "Vehicle API unavailable." });
-        }
-        catch (TaskCanceledException)
-        {
-            return StatusCode(504,
-                new { error = "Vehicle API timed out." });
-        }
+        return ReadVehicles(async () =>
+            Ok(await vehicleService.GetMakesAsync()));
     }
 
     // GET /api/vehicles/models?makeId=448&year=2020
     [HttpGet("models")]
-    public async Task<IActionResult> GetModels(
-        int makeId,
-        int year)
+    public Task<IActionResult> GetModels(int makeId, int year)
     {
-        if (makeId <= 0 ||
-            year < 1996 ||
-            year > DateTime.UtcNow.Year + 2)
+        if (makeId <= 0 || !VehicleYears.Includes(year))
         {
-            return BadRequest(
-                new { error = "Invalid make or year." });
+            return Task.FromResult<IActionResult>(BadRequest(
+                new { error = "Invalid make or year." }));
         }
 
+        return ReadVehicles(async () =>
+            Ok(await vehicleService.GetModelsAsync(makeId, year)));
+    }
+
+    private async Task<IActionResult> ReadVehicles(Func<Task<IActionResult>> read)
+    {
         try
         {
-            var models = await vehicleService
-                .GetModelsAsync(makeId, year);
-
-            return Ok(models);
+            return await read();
         }
         catch (HttpRequestException)
         {

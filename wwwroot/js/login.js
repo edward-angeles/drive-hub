@@ -1,5 +1,5 @@
 import { auth, signInWithEmailAndPassword } from "./firebase.js";
-import { postSession } from "./session.js";
+import { postSession, showMessage } from "./session.js";
 
 const loginForm = document.getElementById("loginForm");
 const messageDiv = document.getElementById("messageDiv");
@@ -15,16 +15,10 @@ loginForm.addEventListener("submit", async (e) => {
         const idToken = await credential.user.getIdToken();
         const session = await postSession(idToken);
 
-
-//Is my program hitting this point?
         alert("Login successful!");
         window.location.href = session.redirectUrl || "/Parts";
     } catch (error) {
         console.error("Login failed:", error);
-        showMessage(error.message || "Login failed. Please try again.");
+        showMessage(messageDiv, error.message || "Login failed. Please try again.");
     }
 });
-
-function showMessage(message) {
-    messageDiv.textContent = message;
-}

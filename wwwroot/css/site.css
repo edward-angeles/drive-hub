@@ -4,6 +4,27 @@
 
 
 
+.filters .reset-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #dc2626;
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    padding: 11px 17px;
+    text-decoration: none;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.filters .reset-button:hover,
+.filters .reset-button:active {
+    background: #b91c1c;
+    color: #fff;
+}
+
 .seller-dashboard {
     max-width: 1250px;
     margin: 35px auto;
@@ -108,6 +129,129 @@
 
 .seller-panel-heading span {
     color: #64748b;
+}
+
+.seller-table th,
+.seller-table td {
+    vertical-align: middle;
+}
+
+.fulfillment-status {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.fulfillment-status.pending {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.fulfillment-status.confirmed {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.fulfillment-status.completed {
+    background: #e2e8f0;
+    color: #475569;
+}
+
+.fulfillment-status.cancelled {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.seller-order-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.seller-order-actions .finished-action {
+    display: inline-block;
+    background: #111;
+    color: #fff;
+    border: 1px solid #111;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.inventory-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.inventory-actions a {
+    display: inline-block;
+    background: transparent;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.inventory-actions .inventory-edit {
+    color: #1d4ed8;
+    border: 1px solid #1d4ed8;
+}
+
+.inventory-actions .inventory-edit:hover,
+.inventory-actions .inventory-edit:active {
+    background: #1d4ed8;
+    color: #fff;
+}
+
+.inventory-actions .inventory-delete {
+    color: #b91c1c;
+    border: 1px solid #b91c1c;
+}
+
+.inventory-actions .inventory-delete:hover,
+.inventory-actions .inventory-delete:active {
+    background: #b91c1c;
+    color: #fff;
+}
+
+.seller-order-actions form {
+    margin: 0;
+}
+
+.seller-order-actions .small-action {
+    background: transparent;
+    color: #176b57;
+    border: 1px solid #176b57;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.seller-order-actions .small-action:hover,
+.seller-order-actions .small-action:active {
+    background: #176b57;
+    color: #fff;
+}
+
+.seller-order-actions .danger-action {
+    color: #b91c1c;
+    border-color: #b91c1c;
+}
+
+.seller-order-actions .danger-action:hover,
+.seller-order-actions .danger-action:active {
+    background: #b91c1c;
+    color: #fff;
 }
 
 .seller-filters {
@@ -834,6 +978,77 @@
     font-weight: 600;
 }
 
+.buyer-orders {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.buyer-orders .orders-even {
+    width: 14%;
+}
+
+.order-track {
+    display: flex;
+    gap: 0;
+    list-style: none;
+    margin: 0 0 28px;
+    padding: 4px 8px 0;
+}
+
+.order-track li {
+    position: relative;
+    flex: 1;
+    color: #627488;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.order-track li::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin: 0 auto 10px;
+    border-radius: 50%;
+    background: #d5dee6;
+    position: relative;
+    z-index: 1;
+}
+
+.order-track li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: calc(50% + 16px);
+    width: calc(100% - 32px);
+    height: 2px;
+    background: #d5dee6;
+}
+
+.order-track li.is-done,
+.order-track li.is-current {
+    color: #176b57;
+}
+
+.order-track li.is-done::before,
+.order-track li.is-current::before {
+    background: #176b57;
+}
+
+.order-track li.is-done:not(:last-child)::after {
+    background: #176b57;
+}
+
+.order-track.is-cancelled li.is-current {
+    color: #9b2c2c;
+}
+
+.order-track.is-cancelled li.is-current::before,
+.order-track.is-cancelled li.is-done:not(:last-child)::after {
+    background: #9b2c2c;
+}
+
 .fitment-note {
     margin: 12px 0 0;
     font-size: 14px;
@@ -1234,6 +1449,13 @@
     line-height: 1.5;
 }
 
+.checkout-error {
+    margin: 12px 0 0;
+    color: #9b2c2c;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
 .checkout-summary-empty {
     margin-top: 16px;
     padding: 14px;
@@ -1242,6 +1464,56 @@
     color: #627488;
     font-size: 14px;
     line-height: 1.5;
+}
+
+.checkout-stack {
+    display: grid;
+    gap: 20px;
+}
+
+.checkout-items {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout-item {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.checkout-item:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.checkout-item img,
+.checkout-item .cart-item-placeholder {
+    width: 96px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #e7edf2;
+}
+
+.checkout-item-copy h3 {
+    margin: 0 0 4px;
+    font-size: 17px;
+}
+
+.checkout-item-copy p {
+    margin: 0;
+    color: #627488;
+}
+
+#checkout-form {
+    min-height: 280px;
 }
 
 .address-finder > label {
@@ -1299,6 +1571,20 @@
 
     .checkout-fields {
         grid-template-columns: 1fr;
+    }
+
+    .checkout-item {
+        grid-template-columns: 72px minmax(0, 1fr);
+    }
+
+    .checkout-item img,
+    .checkout-item .cart-item-placeholder {
+        width: 72px;
+        height: 56px;
+    }
+
+    .checkout-item .cart-line-total {
+        grid-column: 2;
     }
 
     .checkout-field-wide {

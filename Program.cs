@@ -1,4 +1,5 @@
 
+using DriveHub.Models;
 using DriveHub.Services;
 using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
@@ -24,7 +25,6 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 builder.Services.AddControllersWithViews();
 
 // External APIs
-builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<VehicleApiService>();
 
 // ========================================
@@ -108,11 +108,13 @@ builder.Services
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 
-        options.ExpireTimeSpan = TimeSpan.FromHours(2);
+        options.ExpireTimeSpan = AuthSession.Lifetime;
         options.SlidingExpiration = true;
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.Configure<StripeSettings>(builder.Configuration.GetSection("Stripe"));
 
 // ========================================
 // BUILD APPLICATION
