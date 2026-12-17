@@ -47,8 +47,8 @@
     <select name="vehicleYear" id="FilterVehicleYear">
         <option value="">All vehicle years</option>
 
-        @for (int year = DateTime.UtcNow.Year + 2;
-              year >= 1996;
+        @for (int year = VehicleYears.Maximum;
+              year >= VehicleYears.Minimum;
               year--)
         {
             if (currentYear == year.ToString())
@@ -72,7 +72,7 @@
 
     <button type="submit">Search</button>
 
-    <a asp-action="Index">Reset</a>
+    <a class="reset-button" asp-action="Index">Reset</a>
 
 </form>
 
@@ -143,206 +143,32 @@
     <p>No matching parts found.</p>
 }
 
-<script>
-(function () {
+<script type="module">
+    import { bindVehicleSelects } from "@Url.Content("~/js/vehicle-select.js")";
 
-    async function initializeVehicleFilters() {
-
-        const yearSelect =
-            document.getElementById("FilterVehicleYear");
-
-        const makeSelect =
-            document.getElementById("FilterVehicleMake");
-
-        const modelSelect =
-            document.getElementById("FilterVehicleModel");
-
-        if (!yearSelect || !makeSelect || !modelSelect)
-            return;
-
-        const savedMakeId = "@currentMakeId";
-        const savedModelId = "@currentModelId";
-
-        let modelRequestNumber = 0;
-
-        function resetSelect(select, label) {
-            select.replaceChildren(new Option(label, ""));
+    bindVehicleSelects({
+        yearId: "FilterVehicleYear",
+        makeId: "FilterVehicleMake",
+        modelId: "FilterVehicleModel",
+        savedMakeId: "@currentMakeId",
+        savedModelId: "@currentModelId",
+        strictSelection: true,
+        labels: {
+            loadingMakes: "Loading makes...",
+            makesReady: "All vehicle makes",
+            modelsPlaceholder: "All vehicle models",
+            loadingModels: "Loading models...",
+            makesFailed: "Makes unavailable",
+            modelsFailed: "Models unavailable"
+        },
+        errors: {
+            makesHttp: "Makes API: {status}",
+            makesInvalid: "Invalid makes response",
+            modelsHttp: "Models API: {status}",
+            modelsInvalid: "Invalid models response",
+            makesLog: "Drive Hub: Could not load vehicle makes",
+            modelsLog: "Drive Hub: Could not load vehicle models"
         }
-
-        function getValue(item, ...names) {
-            for (const name of names) {
-                if (item[name] !== undefined &&
-                    item[name] !== null) {
-                    return item[name];
-                }
-            }
-
-            return null;
-        }
-
-        async function loadMakes(selectedId = "") {
-
-            resetSelect(makeSelect, "Loading makes...");
-            resetSelect(modelSelect, "All vehicle models");
-
-            try {
-                const response =
-                    await fetch("/api/vehicles/makes");
-
-                if (!response.ok)
-                    throw new Error(`Makes API: ${response.status}`);
-
-                const makes = await response.json();
-
-                if (!Array.isArray(makes))
-                    throw new Error("Invalid makes response");
-
-                resetSelect(makeSelect, "All vehicle makes");
-
-                for (const make of makes) {
-
-                    const name = getValue(
-                        make,
-                        "makeName",
-                        "MakeName",
-                        "Make_Name"
-                    );
-
-                    const id = getValue(
-                        make,
-                        "makeId",
-                        "MakeId",
-                        "Make_ID"
-                    );
-
-                    if (name == null || id == null)
-                        continue;
-
-                    makeSelect.add(
-                        new Option(name, String(id))
-                    );
-                }
-
-                if (selectedId &&
-                    Array.from(makeSelect.options)
-                        .some(option => option.value === selectedId))
-                {
-                    makeSelect.value = selectedId;
-                }
-
-            } catch (error) {
-                console.error(
-                    "Drive Hub: Could not load vehicle makes",
-                    error
-                );
-
-                resetSelect(makeSelect, "Makes unavailable");
-            }
-        }
-
-        async function loadModels(selectedId = "") {
-
-            const requestNumber = ++modelRequestNumber;
-
-            resetSelect(modelSelect, "All vehicle models");
-
-            if (!yearSelect.value || !makeSelect.value)
-                return;
-
-            resetSelect(modelSelect, "Loading models...");
-
-            const makeId =
-                encodeURIComponent(makeSelect.value);
-
-            const year =
-                encodeURIComponent(yearSelect.value);
-
-            const url =
-                `/api/vehicles/models?makeId=${makeId}&year=${year}`;
-
-            try {
-                const response = await fetch(url);
-
-                if (!response.ok)
-                    throw new Error(`Models API: ${response.status}`);
-
-                const models = await response.json();
-
-                if (!Array.isArray(models))
-                    throw new Error("Invalid models response");
-
-                if (requestNumber !== modelRequestNumber)
-                    return;
-
-                resetSelect(modelSelect, "All vehicle models");
-
-                for (const model of models) {
-
-                    const name = getValue(
-                        model,
-                        "modelName",
-                        "ModelName",
-                        "Model_Name"
-                    );
-
-                    const id = getValue(
-                        model,
-                        "modelId",
-                        "ModelId",
-                        "Model_ID"
-                    );
-
-                    if (name == null || id == null)
-                        continue;
-
-                    modelSelect.add(
-                        new Option(name, String(id))
-                    );
-                }
-
-                if (selectedId &&
-                    Array.from(modelSelect.options)
-                        .some(option => option.value === selectedId))
-                {
-                    modelSelect.value = selectedId;
-                }
-
-            } catch (error) {
-
-                if (requestNumber !== modelRequestNumber)
-                    return;
-
-                console.error(
-                    "Drive Hub: Could not load vehicle models",
-                    error
-                );
-
-                resetSelect(modelSelect, "Models unavailable");
-            }
-        }
-
-        yearSelect.addEventListener("change", () => {
-            loadModels();
-        });
-
-        makeSelect.addEventListener("change", () => {
-            loadModels();
-        });
-
-        await loadMakes(savedMakeId);
-
-        if (yearSelect.value && makeSelect.value)
-            await loadModels(savedModelId);
-    }
-
-    if (document.readyState === "loading") {
-        document.addEventListener(
-            "DOMContentLoaded",
-            initializeVehicleFilters
-        );
-    } else {
-        initializeVehicleFilters();
-    }
-
-})();
+    });
 </script>
+

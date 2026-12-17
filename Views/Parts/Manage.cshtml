@@ -23,8 +23,7 @@
 
     <div class="seller-heading">
         <div>
-            <p class="seller-eyebrow">DRIVE HUB / SELLER PORTAL</p>
-            <h1>@(User.Identity?.Name)'s dashboard</h1>
+            <h1 class="fw-bold mb-2">@(User.Identity?.Name)'s dashboard</h1>
             <p>Manage your automotive parts and monitor inventory.</p>
         </div>
 
@@ -54,7 +53,7 @@
         <div class="seller-stat-card">
             <span>Low Stock</span>
             <strong>@lowStock</strong>
-            <small>1–5 units remaining</small>
+            <small>1–@CarPart.LowStockLimit units remaining</small>
         </div>
 
         <div class="seller-stat-card">
@@ -147,13 +146,13 @@
                             <td>@p.Quantity</td>
 
                             <td>
-                                @if (p.Quantity == 0)
+                                @if (p.IsOutOfStock)
                                 {
                                     <span class="seller-status out">
                                         Out of Stock
                                     </span>
                                 }
-                                else if (p.Quantity <= 5)
+                                else if (p.IsLowStock)
                                 {
                                     <span class="seller-status low">
                                         Low Stock
@@ -168,11 +167,14 @@
                             </td>
 
                             <td>
-                                <a asp-action="Edit"
-                                   asp-route-id="@p.Id">Edit</a>
-                                |
-                                <a asp-action="Delete"
-                                   asp-route-id="@p.Id">Delete</a>
+                                <div class="inventory-actions">
+                                    <a class="inventory-edit"
+                                       asp-action="Edit"
+                                       asp-route-id="@p.Id">Edit</a>
+                                    <a class="inventory-delete"
+                                       asp-action="Delete"
+                                       asp-route-id="@p.Id">Delete</a>
+                                </div>
                             </td>
                         </tr>
                     }

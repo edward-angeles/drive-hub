@@ -67,15 +67,7 @@ public class UserRepository(FirestoreDb db)
     {
         var data = snapshot.ToDictionary();
 
-        T Get<T>(string key, T fallback = default!)
-        {
-            if (!data.TryGetValue(key, out var value) || value is null)
-                return fallback;
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-
-        var roleText = Get("role", "Buyer");
+        var roleText = FirestoreValues.Get(data, "role", "Buyer");
         UserRole? role = string.Equals(roleText, "Seller", StringComparison.OrdinalIgnoreCase)
             ? UserRole.Seller
             : UserRole.Buyer;
@@ -83,11 +75,11 @@ public class UserRepository(FirestoreDb db)
         return new ApplicationUser
         {
             Id = snapshot.Id,
-            FullName = Get("fullName", ""),
-            Email = Get("email", ""),
+            FullName = FirestoreValues.Get(data, "fullName", ""),
+            Email = FirestoreValues.Get(data, "email", ""),
             Role = role,
-            PhotoUrl = Get("photoUrl", ""),
-            PhotoPath = Get("photoPath", "")
+            PhotoUrl = FirestoreValues.Get(data, "photoUrl", ""),
+            PhotoPath = FirestoreValues.Get(data, "photoPath", "")
         };
     }
 

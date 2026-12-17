@@ -1,5 +1,5 @@
 import { auth, createUserWithEmailAndPassword, updateProfile } from "./firebase.js";
-import { bindRoleToggle, postSession, selectedRole } from "./session.js";
+import { bindRoleToggle, postSession, selectedRole, showMessage } from "./session.js";
 
 const registerForm = document.getElementById("registerForm");
 const messageDiv = document.getElementById("messageDiv");
@@ -33,14 +33,10 @@ registerForm.addEventListener("submit", async (e) => {
         const idToken = await credential.user.getIdToken(true);
         const session = await postSession(idToken, { role, fullName });
 
-        showMessage("Registration successful!");
+        showMessage(messageDiv, "Registration successful!");
         window.location.href = session.redirectUrl || "/Parts";
     } catch (error) {
         console.error("Registration failed:", error);
-        showMessage(error.message || "Registration failed. Please try again.");
+        showMessage(messageDiv, error.message || "Registration failed. Please try again.");
     }
 });
-
-function showMessage(message) {
-    messageDiv.textContent = message;
-}

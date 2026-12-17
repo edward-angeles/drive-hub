@@ -23,7 +23,13 @@
                     <tr>
                         <td>@part.Name</td>
                         <td>@part.Price.ToString("C")</td>
-                        <td>@part.Quantity</td>
+                        <td>
+                            @part.Quantity
+                            @if (part.IsOutOfStock)
+                            {
+                                <span class="seller-status out">Out of Stock</span>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>

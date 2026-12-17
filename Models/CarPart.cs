@@ -96,5 +96,16 @@ public class CarPart
     public List<string> ImageUrls { get; set; } = new();
 
     public List<string> ImagePaths { get; set; } = new();
+
+    public const int LowStockLimit = 5;
+
+    public bool IsOutOfStock => Quantity == 0;
+
+    public bool IsLowStock => Quantity > 0 && Quantity <= LowStockLimit;
+
+    public bool Matches(string search) =>
+        Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        Manufacturer.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        PartNumber.Contains(search, StringComparison.OrdinalIgnoreCase);
 }
 

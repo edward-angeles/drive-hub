@@ -15,53 +15,31 @@ public class PartRepository(FirestoreDb db)
     {
         var data = snapshot.ToDictionary();
 
-        T Get<T>(string key, T fallback = default!)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value is null)
-            {
-                return fallback;
-            }
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-
-        int? GetNullableInt(string key)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value is null)
-            {
-                return null;
-            }
-
-            return Convert.ToInt32(value);
-        }
-
         return new CarPart
         {
             Id = snapshot.Id,
-            SellerId = Get("sellerId", ""),
+            SellerId = FirestoreValues.Get(data, "sellerId", ""),
 
-            Name = Get("name", ""),
-            Manufacturer = Get("manufacturer", ""),
-            PartNumber = Get("partNumber", ""),
+            Name = FirestoreValues.Get(data, "name", ""),
+            Manufacturer = FirestoreValues.Get(data, "manufacturer", ""),
+            PartNumber = FirestoreValues.Get(data, "partNumber", ""),
 
-            Category = (PartType)Get("category", 0),
-            Condition = (PartCondition)Get("condition", 0),
-            Grade = (CarPartGrade)Get("grade", 0),
+            Category = (PartType)FirestoreValues.Get(data, "category", 0),
+            Condition = (PartCondition)FirestoreValues.Get(data, "condition", 0),
+            Grade = (CarPartGrade)FirestoreValues.Get(data, "grade", 0),
 
-            QualityScore = Get("qualityScore", 80),
-            Price = Get("priceCents", 0L) / 100m,
-            Quantity = Get("quantity", 0),
-            WarrantyMonths = Get("warrantyMonths", 0),
-            MileageKm = GetNullableInt("mileageKm"),
-            Description = Get("description", ""),
+            QualityScore = FirestoreValues.Get(data, "qualityScore", 80),
+            Price = FirestoreValues.Get(data, "priceCents", 0L) / 100m,
+            Quantity = FirestoreValues.Get(data, "quantity", 0),
+            WarrantyMonths = FirestoreValues.Get(data, "warrantyMonths", 0),
+            MileageKm = FirestoreValues.GetNullableInt(data, "mileageKm"),
+            Description = FirestoreValues.Get(data, "description", ""),
 
-            VehicleYear = GetNullableInt("vehicleYear"),
-            VehicleMakeId = GetNullableInt("vehicleMakeId"),
-            VehicleMakeName = Get("vehicleMakeName", ""),
-            VehicleModelId = GetNullableInt("vehicleModelId"),
-            VehicleModelName = Get("vehicleModelName", ""),
+            VehicleYear = FirestoreValues.GetNullableInt(data, "vehicleYear"),
+            VehicleMakeId = FirestoreValues.GetNullableInt(data, "vehicleMakeId"),
+            VehicleMakeName = FirestoreValues.Get(data, "vehicleMakeName", ""),
+            VehicleModelId = FirestoreValues.GetNullableInt(data, "vehicleModelId"),
+            VehicleModelName = FirestoreValues.Get(data, "vehicleModelName", ""),
 
             ImageUrls = GetStringList(data, "imageUrls"),
             ImagePaths = GetStringList(data, "imagePaths")
@@ -172,25 +150,10 @@ public class PartRepository(FirestoreDb db)
             .ToList();
 
         if (!string.IsNullOrWhiteSpace(search))
-        {
-            parts = parts.Where(part =>
-                part.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                part.Manufacturer.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                part.PartNumber.Contains(search, StringComparison.OrdinalIgnoreCase)
-            ).ToList();
-        }
+            parts = parts.Where(part => part.Matches(search)).ToList();
 
         return parts
-            .OrderBy(part => part.Name)
-            .ToList();
-    }
-
-    public async Task<List<CarPart>> GetAllAsync()
-    {
-        var snapshot = await Parts.GetSnapshotAsync();
-
-        return snapshot.Documents
-            .Select(FromSnapshot)
+            .Where(part => part.Quantity > 0)
             .OrderBy(part => part.Name)
             .ToList();
     }

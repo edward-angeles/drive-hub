@@ -3,32 +3,29 @@ using DriveHub.Models;
 using DriveHub.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
-
 namespace DriveHub.Controllers;
 
 [Authorize]
 public class OrdersController(
     OrderRepository repo) : Controller
 {
-    // Get the logged-in user's Firebase UID.
-    private string? GetUserId()
-    {
-        return User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-    }
-
     // BUYER ORDER HISTORY
     // GET: /Orders
     // GET: /Orders/Index
     public async Task<IActionResult> Index()
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
 
         var orders = await repo.GetByBuyerAsync(buyerId);
+        var itemGroups = await Task.WhenAll(orders.Select(async order =>
+            (order.Id, Items: await repo.GetItemsAsync(order.Id))));
+
+        ViewBag.ItemsByOrder = itemGroups.ToDictionary(
+            group => group.Id,
+            group => group.Items);
 
         return View(orders);
     }
@@ -37,7 +34,7 @@ public class OrdersController(
     // GET: /Orders/Details/{id}
     public async Task<IActionResult> Details(string id)
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
@@ -64,13 +61,23 @@ public class OrdersController(
     [Authorize(Roles = "Seller")]
     public async Task<IActionResult> Seller()
     {
-        var sellerId = GetUserId();
+        var sellerId = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(sellerId))
             return Challenge();
 
         var items = await repo.GetBySellerAsync(
             sellerId);
+
+        var orderNumbers = new Dictionary<string, string>();
+        foreach (var orderId in items.Select(item => item.OrderId).Distinct())
+        {
+            var order = await repo.GetAsync(orderId);
+            if (order != null && !string.IsNullOrWhiteSpace(order.OrderNumber))
+                orderNumbers[orderId] = order.OrderNumber;
+        }
+
+        ViewBag.OrderNumbers = orderNumbers;
 
         return View(items);
     }
@@ -84,7 +91,7 @@ public class OrdersController(
         string itemId,
         FulfillmentStatus newStatus)
     {
-        var sellerId = GetUserId();
+        var sellerId = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(sellerId))
             return Challenge();

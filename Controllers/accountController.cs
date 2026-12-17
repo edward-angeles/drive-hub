@@ -172,32 +172,13 @@ public class AccountController : Controller
             }
         }
 
-        var roleName = profile.Role == UserRole.Seller ? "Seller" : "Buyer";
-
-        var claims = new List<Claim>
-        {
-            new Claim(ClaimTypes.NameIdentifier, verifiedToken.Uid),
-            new Claim(
-                ClaimTypes.Name,
-                string.IsNullOrWhiteSpace(profile.FullName)
-                    ? firebaseUser.DisplayName ?? firebaseUser.Email ?? "Drive Hub User"
-                    : profile.FullName),
-            new Claim(ClaimTypes.Email, profile.Email ?? firebaseUser.Email ?? ""),
-            new Claim(ClaimTypes.Role, roleName)
-        };
-
-        var identity = new ClaimsIdentity(
-            claims,
-            CookieAuthenticationDefaults.AuthenticationScheme);
-
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity),
-            new AuthenticationProperties
-            {
-                IsPersistent = false,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(2)
-            });
+        var roleName = await SignInAsync(
+            verifiedToken.Uid,
+            string.IsNullOrWhiteSpace(profile.FullName)
+                ? firebaseUser.DisplayName ?? firebaseUser.Email ?? "Drive Hub User"
+                : profile.FullName,
+            profile.Email ?? firebaseUser.Email ?? "",
+            profile.Role);
 
         var redirectUrl = roleName == "Seller"
             ? Url.Action("Manage", "Parts")
@@ -221,7 +202,7 @@ public class AccountController : Controller
     [Authorize]
     public async Task<IActionResult> Profile()
     {
-        var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var uid = User.GetUserId();
         var profile = string.IsNullOrWhiteSpace(uid)
             ? null
             : await _users.GetAsync(uid);
@@ -243,7 +224,7 @@ public class AccountController : Controller
         string? email,
         IFormFile? photo)
     {
-        var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var uid = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(uid))
             return Forbid();
@@ -331,7 +312,7 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RemovePhoto()
     {
-        var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var uid = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(uid))
             return Forbid();
@@ -372,7 +353,7 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed()
     {
-        var uid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var uid = User.GetUserId();
 
         if (string.IsNullOrWhiteSpace(uid))
             return Forbid();
@@ -473,15 +454,24 @@ public class AccountController : Controller
         TempData["ProfileEmail"] = email;
     }
 
-    private async Task SignInProfileAsync(ApplicationUser profile)
+    private Task SignInProfileAsync(ApplicationUser profile)
     {
-        var roleName = profile.Role == UserRole.Seller ? "Seller" : "Buyer";
+        return SignInAsync(profile.Id, profile.FullName, profile.Email, profile.Role);
+    }
+
+    private async Task<string> SignInAsync(
+        string userId,
+        string name,
+        string email,
+        UserRole? role)
+    {
+        var roleName = role == UserRole.Seller ? "Seller" : "Buyer";
 
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, profile.Id),
-            new Claim(ClaimTypes.Name, profile.FullName),
-            new Claim(ClaimTypes.Email, profile.Email),
+            new Claim(ClaimTypes.NameIdentifier, userId),
+            new Claim(ClaimTypes.Name, name),
+            new Claim(ClaimTypes.Email, email),
             new Claim(ClaimTypes.Role, roleName)
         };
 
@@ -495,8 +485,10 @@ public class AccountController : Controller
             new AuthenticationProperties
             {
                 IsPersistent = false,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(2)
+                ExpiresUtc = DateTimeOffset.UtcNow.Add(AuthSession.Lifetime)
             });
+
+        return roleName;
     }
 
     private static bool TryParseRole(string? role, out UserRole parsed)

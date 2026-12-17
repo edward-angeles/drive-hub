@@ -1,21 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using DriveHub.Services;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
-
 namespace DriveHub.Controllers;
 
 [Authorize]
 public class CartController(CartRepository cartRepository, PartRepository partRepository) : Controller
 {
-    private string? GetUserId()
-    {
-        return User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-    }
     public async Task<IActionResult> Index()
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
         if (string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
 
@@ -32,7 +25,7 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Add(string partId, int quantity)
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
         if(string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
         if(string.IsNullOrWhiteSpace(partId))
@@ -58,7 +51,7 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(string partId, int quantity)
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
         if(string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
         if (string.IsNullOrWhiteSpace(partId))
@@ -95,7 +88,7 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Remove(string partId)
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
         if(string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
         if(!string.IsNullOrWhiteSpace(partId))
@@ -107,7 +100,7 @@ public class CartController(CartRepository cartRepository, PartRepository partRe
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Clear()
     {
-        var buyerId = GetUserId();
+        var buyerId = User.GetUserId();
         if(string.IsNullOrWhiteSpace(buyerId))
             return Challenge();
         await cartRepository.ClearAsync(buyerId);
