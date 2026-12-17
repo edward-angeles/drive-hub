@@ -7,8 +7,7 @@ namespace DriveHub.Models;
 public enum FulfillmentStatus
 {
     Pending,
-    Accepted,
-    Shipped,
+    Confirmed,
     Completed,
     Cancelled
 }
@@ -46,6 +45,9 @@ public class OrderItem
     
     public FulfillmentStatus FulfillmentStatus { get; set; }
         = FulfillmentStatus.Pending;
+
+    // True after this line has been subtracted from the part's stock.
+    public bool InventoryAdjusted { get; set; }
 
     
     public long LineTotalCents =>

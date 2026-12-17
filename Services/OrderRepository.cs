@@ -17,59 +17,41 @@ public class OrderRepository(FirestoreDb db)
     {
         var data = snapshot.ToDictionary();
 
-        T Get<T>(string key, T fallback = default!)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value == null)
-                return fallback;
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-
-        DateTime? GetDate(string key)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value is not Timestamp timestamp)
-                return null;
-
-            return timestamp.ToDateTime();
-        }
-
         return new Order
         {
             Id = snapshot.Id,
-            OrderNumber = Get("orderNumber", ""),
-            BuyerId = Get("buyerId", ""),
+            OrderNumber = FirestoreValues.Get(data, "orderNumber", ""),
+            BuyerId = FirestoreValues.Get(data, "buyerId", ""),
 
-            ShippingStreet = Get("shippingStreet", ""),
-            ShippingCity = Get("shippingCity", ""),
-            ShippingProvince = Get("shippingProvince", ""),
-            ShippingPostalCode = Get("shippingPostalCode", ""),
+            ShippingStreet = FirestoreValues.Get(data, "shippingStreet", ""),
+            ShippingCity = FirestoreValues.Get(data, "shippingCity", ""),
+            ShippingProvince = FirestoreValues.Get(data, "shippingProvince", ""),
+            ShippingPostalCode = FirestoreValues.Get(data, "shippingPostalCode", ""),
 
             MerchandiseTotalCents =
-                Get("merchandiseTotalCents", 0L),
+                FirestoreValues.Get(data, "merchandiseTotalCents", 0L),
 
-            Currency = Get("currency", "cad"),
+            Currency = FirestoreValues.Get(data, "currency", "cad"),
 
             PaymentProvider = (PaymentProvider)
-                Get("paymentProvider", 0),
+                FirestoreValues.Get(data, "paymentProvider", 0),
 
             PaymentStatus = (PaymentStatus)
-                Get("paymentStatus", 0),
+                FirestoreValues.Get(data, "paymentStatus", 0),
 
             CheckoutMode = (CheckoutMode)
-                Get("checkoutMode", 0),
+                FirestoreValues.Get(data, "checkoutMode", 0),
 
             StripeCheckoutSessionId =
-                Get<string?>("stripeCheckoutSessionId", null),
+                FirestoreValues.Get<string?>(data, "stripeCheckoutSessionId", null),
 
             StripePaymentIntentId =
-                Get<string?>("stripePaymentIntentId", null),
+                FirestoreValues.Get<string?>(data, "stripePaymentIntentId", null),
 
-            CreatedAt = GetDate("createdAt")
+            CreatedAt = FirestoreValues.GetTimestamp(data, "createdAt")
                 ?? DateTime.UtcNow,
 
-            PaidAt = GetDate("paidAt")
+            PaidAt = FirestoreValues.GetTimestamp(data, "paidAt")
         };
     }
 
@@ -118,28 +100,22 @@ public class OrderRepository(FirestoreDb db)
     {
         var data = snapshot.ToDictionary();
 
-        T Get<T>(string key, T fallback = default!)
-        {
-            if (!data.TryGetValue(key, out var value) ||
-                value == null)
-                return fallback;
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-
         return new OrderItem
         {
             Id = snapshot.Id,
-            OrderId = Get("orderId", ""),
-            PartId = Get("partId", ""),
-            SellerId = Get("sellerId", ""),
-            PartName = Get("partName", ""),
+            OrderId = FirestoreValues.Get(data, "orderId", ""),
+            PartId = FirestoreValues.Get(data, "partId", ""),
+            SellerId = FirestoreValues.Get(data, "sellerId", ""),
+            PartName = FirestoreValues.Get(data, "partName", ""),
 
-            UnitPriceCents = Get("unitPriceCents", 0L),
-            Quantity = Get("quantity", 1),
+            UnitPriceCents = FirestoreValues.Get(data, "unitPriceCents", 0L),
+            Quantity = FirestoreValues.Get(data, "quantity", 1),
 
             FulfillmentStatus = (FulfillmentStatus)
-                Get("fulfillmentStatus", 0)
+                FirestoreValues.Get(data, "fulfillmentStatus", 0),
+
+            InventoryAdjusted = data.ContainsKey("inventoryAdjusted") &&
+                FirestoreValues.Get(data, "inventoryAdjusted", false)
         };
     }
 
@@ -155,7 +131,8 @@ public class OrderRepository(FirestoreDb db)
             ["unitPriceCents"] = item.UnitPriceCents,
             ["quantity"] = item.Quantity,
             ["fulfillmentStatus"] =
-                (int)item.FulfillmentStatus
+                (int)item.FulfillmentStatus,
+            ["inventoryAdjusted"] = item.InventoryAdjusted
         };
     }
 
@@ -229,9 +206,8 @@ public class OrderRepository(FirestoreDb db)
         order.Id = orderDoc.Id;
         order.CreatedAt = DateTime.UtcNow;
 
-        // A readable unique reference for the buyer.
-        order.OrderNumber = "DH-" +
-            orderDoc.Id[..8].ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(order.OrderNumber))
+            order.OrderNumber = await NextOrderNumberAsync();
 
         var batch = db.StartBatch();
 
@@ -252,6 +228,78 @@ public class OrderRepository(FirestoreDb db)
         await batch.CommitAsync();
 
         return order.Id;
+    }
+
+    private async Task<string> NextOrderNumberAsync()
+    {
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            var number = Random.Shared
+                .Next(100_000_000, 1_000_000_000)
+                .ToString();
+
+            var existing = await Orders
+                .WhereEqualTo("orderNumber", number)
+                .Limit(1)
+                .GetSnapshotAsync();
+
+            if (existing.Count == 0)
+                return number;
+        }
+
+        throw new InvalidOperationException(
+            "Could not create a unique order number.");
+    }
+
+    public async Task<Order?> GetAsync(string orderId)
+    {
+        if (string.IsNullOrWhiteSpace(orderId))
+            return null;
+
+        var snapshot = await Orders.Document(orderId)
+            .GetSnapshotAsync();
+
+        return snapshot.Exists ? ReadOrder(snapshot) : null;
+    }
+
+    public async Task<Order?> GetByCheckoutSessionAsync(
+        string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+            return null;
+
+        var snapshot = await Orders
+            .WhereEqualTo("stripeCheckoutSessionId", sessionId)
+            .Limit(1)
+            .GetSnapshotAsync();
+
+        return snapshot.Documents
+            .Select(ReadOrder)
+            .FirstOrDefault();
+    }
+
+    public async Task<bool> MarkPaidAsync(
+        string orderId,
+        string sessionId,
+        string? paymentIntentId)
+    {
+        if (string.IsNullOrWhiteSpace(orderId))
+            return false;
+
+        var document = Orders.Document(orderId);
+        var snapshot = await document.GetSnapshotAsync();
+
+        if (!snapshot.Exists)
+            return false;
+
+        var order = ReadOrder(snapshot);
+        order.PaymentStatus = PaymentStatus.Paid;
+        order.PaidAt = DateTime.UtcNow;
+        order.StripeCheckoutSessionId = sessionId;
+        order.StripePaymentIntentId = paymentIntentId;
+
+        await document.SetAsync(OrderData(order));
+        return true;
     }
 
     public async Task<Order?> GetForBuyerAsync(
@@ -334,6 +382,59 @@ public class OrderRepository(FirestoreDb db)
             .ToList();
     }
  
+    // Subtract this line from the part once. Older lines have no
+    // inventoryAdjusted field, so this leaves them alone. Payment
+    // calls it; seller confirmation handles a line payment missed.
+    public async Task ApplySaleToStockAsync(string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return;
+
+        var itemDoc = OrderItems.Document(itemId);
+
+        await db.RunTransactionAsync(async transaction =>
+        {
+            var itemSnapshot =
+                await transaction.GetSnapshotAsync(itemDoc);
+
+            if (!itemSnapshot.Exists)
+                return;
+
+            var item = ReadItem(itemSnapshot);
+
+            if (!itemSnapshot.ContainsField("inventoryAdjusted") ||
+                item.InventoryAdjusted ||
+                item.FulfillmentStatus == FulfillmentStatus.Cancelled)
+                return;
+
+            var partDoc = db.Collection("parts").Document(item.PartId);
+            var partSnapshot =
+                await transaction.GetSnapshotAsync(partDoc);
+
+            if (!partSnapshot.Exists)
+                return;
+
+            transaction.Update(partDoc, "quantity",
+                RemainingStock(partSnapshot, item.Quantity));
+            transaction.Update(itemDoc,
+                new Dictionary<string, object>
+                {
+                    ["inventoryAdjusted"] = true
+                });
+        });
+    }
+
+    private static long RemainingStock(
+        DocumentSnapshot part,
+        int sold)
+    {
+        long current = part.ContainsField("quantity")
+            ? part.GetValue<long>("quantity")
+            : 0;
+
+        return Math.Max(0, current - sold);
+    }
+
     public async Task<bool> UpdateFulfillmentAsync(
         string itemId,
         string sellerId,
@@ -386,26 +487,72 @@ public class OrderRepository(FirestoreDb db)
                 bool allowed =
                     item.FulfillmentStatus ==
                         FulfillmentStatus.Pending &&
-                    (newStatus == FulfillmentStatus.Accepted ||
+                    (newStatus == FulfillmentStatus.Confirmed ||
                      newStatus == FulfillmentStatus.Cancelled)
                     ||
                     item.FulfillmentStatus ==
-                        FulfillmentStatus.Accepted &&
-                    (newStatus == FulfillmentStatus.Shipped ||
-                     newStatus == FulfillmentStatus.Cancelled)
-                    ||
-                    item.FulfillmentStatus ==
-                        FulfillmentStatus.Shipped &&
-                    newStatus == FulfillmentStatus.Completed;
+                        FulfillmentStatus.Confirmed &&
+                    (newStatus == FulfillmentStatus.Completed ||
+                     newStatus == FulfillmentStatus.Cancelled);
 
                 if (!allowed)
                     return false;
 
-                transaction.Update(itemDoc,
-                    new Dictionary<string, object>
+                var tracked =
+                    itemSnapshot.ContainsField("inventoryAdjusted");
+                var alreadyAdjusted =
+                    tracked && item.InventoryAdjusted;
+
+                // Payment normally takes the stock. Confirming a line
+                // that was never adjusted still has to reduce it, or
+                // the seller dashboard and product list stay unchanged.
+                var takeStock =
+                    (newStatus == FulfillmentStatus.Confirmed ||
+                     newStatus == FulfillmentStatus.Completed) &&
+                    !alreadyAdjusted;
+                var restoreStock =
+                    newStatus == FulfillmentStatus.Cancelled &&
+                    alreadyAdjusted;
+
+                DocumentReference? partDoc = null;
+                DocumentSnapshot? partSnapshot = null;
+
+                if (takeStock || restoreStock)
+                {
+                    partDoc = db.Collection("parts")
+                        .Document(item.PartId);
+                    partSnapshot =
+                        await transaction.GetSnapshotAsync(partDoc);
+                }
+
+                var itemUpdate = new Dictionary<string, object>
+                {
+                    ["fulfillmentStatus"] = (int)newStatus
+                };
+
+                if (partDoc != null &&
+                    partSnapshot != null &&
+                    partSnapshot.Exists)
+                {
+                    long quantity = partSnapshot.ContainsField("quantity")
+                        ? partSnapshot.GetValue<long>("quantity")
+                        : 0;
+
+                    if (takeStock)
                     {
-                        ["fulfillmentStatus"] = (int)newStatus
-                    });
+                        transaction.Update(partDoc, "quantity",
+                            RemainingStock(partSnapshot, item.Quantity));
+                        itemUpdate["inventoryAdjusted"] = true;
+                    }
+                    else if (restoreStock)
+                    {
+                        transaction.Update(partDoc, "quantity",
+                            quantity + item.Quantity);
+                        itemUpdate["inventoryAdjusted"] = false;
+                    }
+                }
+
+                transaction.Update(itemDoc, itemUpdate);
 
                 return true;
             });
