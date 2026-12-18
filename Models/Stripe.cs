@@ -17,6 +17,10 @@ public class CheckoutPage
     public decimal Total { get; set; }
 
     public string PublishableKey { get; set; } = "";
+
+    public bool StripeConfigured { get; set; }
+
+    public string CheckoutMessage { get; set; } = "";
 }
 
 public class CheckoutSuccessPage

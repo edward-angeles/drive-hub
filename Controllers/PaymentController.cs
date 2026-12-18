@@ -12,7 +12,8 @@ namespace DriveHub.Controllers;
 public class PaymentController : Controller
 {
     private readonly StripeSettings _settings;
-    private readonly StripeClient _stripe;
+    private readonly StripeClient? _stripe;
+    private readonly bool _stripeConfigured;
     private readonly CartRepository _cart;
     private readonly OrderRepository _orders;
 
@@ -22,7 +23,13 @@ public class PaymentController : Controller
         OrderRepository orders)
     {
         _settings = settings.Value;
-        _stripe = new StripeClient(_settings.SecretKey);
+        _stripeConfigured =
+            !string.IsNullOrWhiteSpace(_settings.SecretKey) &&
+            !string.IsNullOrWhiteSpace(_settings.PublishableKey);
+
+        if (_stripeConfigured)
+            _stripe = new StripeClient(_settings.SecretKey);
+
         _cart = cart;
         _orders = orders;
     }
@@ -43,13 +50,25 @@ public class PaymentController : Controller
             Subtotal = subtotal,
             Tax = 0,
             Total = subtotal,
-            PublishableKey = _settings.PublishableKey
+            PublishableKey = _settings.PublishableKey,
+            StripeConfigured = _stripeConfigured,
+            CheckoutMessage = _stripeConfigured
+                ? ""
+                : "Checkout is temporarily unavailable. Stripe test keys are not configured."
         });
     }
 
     [HttpPost("/api/create-checkout-session")]
     public async Task<IActionResult> CreateCheckoutSession()
     {
+        if (!_stripeConfigured || _stripe is null)
+        {
+            return StatusCode(503, new
+            {
+                error = "Stripe is not configured. Add Stripe test keys and try again."
+            });
+        }
+
         var buyerId = User.GetUserId();
         if (string.IsNullOrWhiteSpace(buyerId))
             return Unauthorized(new { error = "Sign in to pay for your cart." });
@@ -87,7 +106,7 @@ public class PaymentController : Controller
             },
             AutomaticTax = new SessionAutomaticTaxOptions
             {
-                Enabled = true
+                Enabled = false
             },
             SubmitType = "pay",
             IntegrationIdentifier = "custom_embedded_web_0001",
@@ -112,6 +131,9 @@ public class PaymentController : Controller
     [HttpGet]
     public async Task<IActionResult> Success(string? session_id)
     {
+        if (!_stripeConfigured || _stripe is null)
+            return View(new CheckoutSuccessPage());
+
         var buyerId = User.GetUserId();
         if (string.IsNullOrWhiteSpace(buyerId))
             return Challenge();

@@ -1,4 +1,13 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
+    var firebaseApiKey = Configuration["Firebase:WebApiKey"] ?? "";
+    var firebaseAuthDomain = Configuration["Firebase:AuthDomain"] ?? "";
+    var firebaseProjectId = Configuration["Firebase:ProjectId"] ?? "";
+    var firebaseStorageBucket = Configuration["Firebase:StorageBucket"] ?? "";
+    var firebaseMessagingSenderId = Configuration["Firebase:MessagingSenderId"] ?? "";
+    var firebaseAppId = Configuration["Firebase:AppId"] ?? "";
+    var firebaseMeasurementId = Configuration["Firebase:MeasurementId"] ?? "";
+
     var brandController = "Home";
     var brandAction = "Index";
     if (User.Identity?.IsAuthenticated == true)
@@ -12,6 +21,13 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="firebase-api-key" content="@firebaseApiKey" />
+    <meta name="firebase-auth-domain" content="@firebaseAuthDomain" />
+    <meta name="firebase-project-id" content="@firebaseProjectId" />
+    <meta name="firebase-storage-bucket" content="@firebaseStorageBucket" />
+    <meta name="firebase-messaging-sender-id" content="@firebaseMessagingSenderId" />
+    <meta name="firebase-app-id" content="@firebaseAppId" />
+    <meta name="firebase-measurement-id" content="@firebaseMeasurementId" />
     <title>@ViewData["Title"] - Drive Hub</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />

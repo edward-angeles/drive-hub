@@ -62,22 +62,30 @@
                 <div class="cart-panel-heading">
                     <h2 id="payment-heading">Payment</h2>
                 </div>
-                <div id="checkout-form"></div>
-                <p id="message" class="checkout-error" role="status"></p>
+
+                @if (Model.StripeConfigured)
+                {
+                    <div id="checkout-form"></div>
+                    <p id="message" class="checkout-error" role="status"></p>
+                }
+                else
+                {
+                    <p class="checkout-error" role="status">@Model.CheckoutMessage</p>
+                }
             </section>
         }
     </div>
 </section>
 
 @section Head {
-    @if (items.Count > 0)
+    @if (items.Count > 0 && Model.StripeConfigured)
     {
         <script src="https://js.stripe.com/dahlia/stripe.js"></script>
     }
 }
 
 @section Scripts {
-    @if (items.Count > 0)
+    @if (items.Count > 0 && Model.StripeConfigured)
     {
         <script>
             const stripe = Stripe('@Model.PublishableKey');
