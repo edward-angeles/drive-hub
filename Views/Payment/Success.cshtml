@@ -14,6 +14,12 @@
             <a class="button" asp-controller="Orders" asp-action="Index">View your orders</a>
 
         }
+        else if (Model.NeedsReview)
+        {
+            <h1 class="fw-bold mb-2">Payment received</h1>
+            <p>Your payment was received, but the order could not be confirmed yet. Please contact the project team before trying again.</p>
+            <a class="button" asp-controller="Orders" asp-action="Index">View your orders</a>
+        }
         else
         {
             <h1 class="fw-bold mb-2">Payment not completed</h1>

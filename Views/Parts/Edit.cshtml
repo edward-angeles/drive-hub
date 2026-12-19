@@ -4,6 +4,7 @@
     <form asp-action="Edit" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="seller-inventory-panel">
         @Html.AntiForgeryToken()
         <input type="hidden" asp-for="Id"/>
+        <input type="hidden" name="originalQuantity" value="@(ViewData["OriginalQuantity"] ?? Model.Quantity)" />
         <partial name="_PartForm" model="Model"/>
     </form>
 </section>

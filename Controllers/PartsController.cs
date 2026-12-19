@@ -20,7 +20,9 @@ public class PartsController(
         int? vehicleMakeId,
         int? vehicleModelId,
         PartCondition? condition,
-        decimal? price)
+        decimal? price,
+        int? minQuality,
+        int page = 1)
     {
         var parts = await repo.GetMarketplaceAsync(
             search,
@@ -29,7 +31,11 @@ public class PartsController(
             vehicleMakeId,
             vehicleModelId,
             condition,
-            price);
+            price,
+            minQuality);
+
+        var pageCount = Math.Max(1, (int)Math.Ceiling(parts.Count / (double)PartRepository.MarketplaceLimit));
+        page = Math.Clamp(page, 1, pageCount);
 
         ViewBag.Search = search;
         ViewBag.Category = category;
@@ -38,9 +44,14 @@ public class PartsController(
         ViewBag.VehicleModelId = vehicleModelId;
         ViewBag.Condition = condition;
         ViewBag.Price = price;
+        ViewBag.MinQuality = minQuality;
+        ViewBag.Page = page;
+        ViewBag.PageCount = pageCount;
+        ViewBag.Total = parts.Count;
         ViewBag.ListingLimit = PartRepository.MarketplaceLimit;
 
-        return View(parts);
+        return View(parts.Skip((page - 1) * PartRepository.MarketplaceLimit)
+            .Take(PartRepository.MarketplaceLimit).ToList());
     }
 
     // PUBLIC PART DETAILS
@@ -126,7 +137,7 @@ public class PartsController(
     [RequestSizeLimit(MaxListingUploadBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxListingUploadBytes)]
     public async Task<IActionResult> Create(
-        [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,VehicleYear,VehicleMakeId,VehicleModelId")]
+        [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,Location,VehicleYear,VehicleMakeId,VehicleModelId")]
         CarPart part,
         List<IFormFile>? images,
         List<string>? imageOrder)
@@ -195,7 +206,8 @@ public class PartsController(
     [RequestFormLimits(MultipartBodyLengthLimit = MaxListingUploadBytes)]
     public async Task<IActionResult> Edit(
         string id,
-        [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,VehicleYear,VehicleMakeId,VehicleModelId")]
+        int? originalQuantity,
+        [Bind("Name,Manufacturer,PartNumber,Category,Condition,Grade,QualityScore,Price,Quantity,WarrantyMonths,MileageKm,Description,Location,VehicleYear,VehicleMakeId,VehicleModelId")]
         CarPart part,
         List<IFormFile>? images,
         List<string>? imageOrder,
@@ -207,6 +219,11 @@ public class PartsController(
 
         if (denied != null || existing == null)
             return denied ?? NotFound();
+
+        if (!originalQuantity.HasValue)
+            return BadRequest();
+
+        ViewData["OriginalQuantity"] = originalQuantity.Value;
 
         var files = ListingImages.UsableFiles(images);
         var arranged = ListingImages.TryArrange(
@@ -233,12 +250,16 @@ public class PartsController(
             uploaded = await UploadSlotsAsync(part.Id, files, slots);
             ApplyImages(part, existing, slots, uploaded);
 
-            var updated = await repo.UpdateForSellerAsync(part, existing.SellerId);
+            var updated = await repo.UpdateForSellerAsync(part, existing.SellerId, originalQuantity.Value);
 
-            if (!updated)
+            if (updated != PartUpdateResult.Updated)
             {
                 await storage.DeleteAsync(uploaded.Select(item => item.Path));
-                return NotFound();
+                if (updated == PartUpdateResult.NotFound)
+                    return NotFound();
+                ModelState.AddModelError(string.Empty, "Stock changed while you were editing. Reload the page and review the current quantity.");
+                RestoreKeptImages(part, existing, null);
+                return View(part);
             }
         }
         catch (Exception)
@@ -295,7 +316,10 @@ public class PartsController(
             part.SellerId);
 
         if (!deleted)
-            return NotFound();
+        {
+            TempData["Error"] = "This listing cannot be deleted while a checkout is in progress. Try again after checkout finishes or expires.";
+            return RedirectToAction(nameof(Manage));
+        }
 
         try
         {

@@ -56,14 +56,15 @@
             </div>
         }
         <section class="map-section" style="margin-top: 32px;">
-    <h2>Find parts near you</h2>
-    <p>Enter an address or postal code to see the approximate area.</p>
+    <h2>Listing area</h2>
+    <p>@(string.IsNullOrWhiteSpace(Model.Location) ? "The seller has not provided a location." : $"Seller-provided area: {Model.Location}. The map is approximate.")</p>
+    <p>Look up another Canadian address or postal code to compare areas.</p>
     <div style="margin-bottom: 12px;">
         <input id="address" type="text" placeholder="Address or postal code" />
         <button id="searchBtn" type="button" class="primary-button">Search</button>
         <p id="error" style="color: #b91c1c;"></p>
     </div>
-    <div id="map" style="height: 400px; border-radius: 8px;"></div>
+    <div id="map" data-listing-location="@Model.Location" style="height: 400px; border-radius: 8px;"></div>
 </section>
 
 @section Scripts {
@@ -78,6 +79,7 @@
         <h1>@Model.Name</h1>
         <p class="detail-subtitle">@Model.Manufacturer · Part @Model.PartNumber</p>
         <p class="detail-price">@Model.Price.ToString("C")</p>
+        <button type="button" class="compare-toggle" data-compare-id="@Model.Id">Add to compare</button>
         <p class="stock-line @(inStock ? "" : "out")">
             @(inStock ? $"{Model.Quantity} in stock" : "Out of stock")
         </p>

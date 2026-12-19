@@ -1,6 +1,33 @@
+@model List<CarPart>
 @{
     ViewData["Title"] = "Compare";
 }
 
-<h1>Compare</h1>
-<p>Review grade, warranty, mileage, and seller-declared fitment. Compare up to three listings.</p>
+<h1>Compare parts</h1>
+<p>Compare up to three listings. Fitment is declared by each seller.</p>
+@if (Model.Count == 0)
+{
+    <p>No parts selected. Add listings from the marketplace to compare them.</p>
+    <a class="button" asp-controller="Parts" asp-action="Index">Browse parts</a>
+}
+else
+{
+    <div class="tablewrap">
+        <table>
+            <thead><tr><th>Specification</th>@foreach (var part in Model) { <th><a asp-controller="Parts" asp-action="Details" asp-route-id="@part.Id">@part.Name</a></th> }</tr></thead>
+            <tbody>
+                <tr><th>Price</th>@foreach (var part in Model) { <td>@part.Price.ToString("C")</td> }</tr>
+                <tr><th>Manufacturer</th>@foreach (var part in Model) { <td>@part.Manufacturer</td> }</tr>
+                <tr><th>Part number</th>@foreach (var part in Model) { <td>@part.PartNumber</td> }</tr>
+                <tr><th>Condition</th>@foreach (var part in Model) { <td>@part.Condition</td> }</tr>
+                <tr><th>Grade</th>@foreach (var part in Model) { <td>@part.Grade</td> }</tr>
+                <tr><th>Quality</th>@foreach (var part in Model) { <td>@part.QualityScore/100</td> }</tr>
+                <tr><th>Warranty</th>@foreach (var part in Model) { <td>@part.WarrantyMonths months</td> }</tr>
+                <tr><th>Mileage</th>@foreach (var part in Model) { <td>@(part.MileageKm.HasValue ? $"{part.MileageKm:N0} km" : "Not specified")</td> }</tr>
+                <tr><th>Fits</th>@foreach (var part in Model) { <td>@(part.VehicleYear.HasValue ? $"{part.VehicleYear} {part.VehicleMakeName} {part.VehicleModelName}" : "Not specified")</td> }</tr>
+                <tr><th>Stock</th>@foreach (var part in Model) { <td>@part.Quantity</td> }</tr>
+                <tr><th>Selection</th>@foreach (var part in Model) { <td><button type="button" class="compare-toggle" data-compare-id="@part.Id">Remove</button></td> }</tr>
+            </tbody>
+        </table>
+    </div>
+}

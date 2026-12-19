@@ -9,7 +9,7 @@
 
     <p id="messageDiv" style="color: #dc2626;"></p>
 
-    <form id="loginForm">
+    <form id="loginForm" method="post" data-return-url="@ViewData["ReturnUrl"]">
         @Html.AntiForgeryToken()
 
         <p>

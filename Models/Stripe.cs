@@ -4,6 +4,7 @@ public class StripeSettings
 {
     public string PublishableKey { get; set; } = "";
     public string SecretKey { get; set; } = "";
+    public string WebhookSecret { get; set; } = "";
 }
 
 public class CheckoutPage
@@ -26,6 +27,7 @@ public class CheckoutPage
 public class CheckoutSuccessPage
 {
     public bool Paid { get; set; }
+    public bool NeedsReview { get; set; }
 
     public string OrderNumber { get; set; } = "";
 }

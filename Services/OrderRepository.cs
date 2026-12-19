@@ -48,6 +48,8 @@ public class OrderRepository(FirestoreDb db)
             StripePaymentIntentId =
                 FirestoreValues.Get<string?>(data, "stripePaymentIntentId", null),
 
+            ReservationVersion = FirestoreValues.Get(data, "reservationVersion", 0),
+
             CreatedAt = FirestoreValues.GetTimestamp(data, "createdAt")
                 ?? DateTime.UtcNow,
 
@@ -84,6 +86,8 @@ public class OrderRepository(FirestoreDb db)
             ["stripePaymentIntentId"] =
                 order.StripePaymentIntentId,
 
+            ["reservationVersion"] = order.ReservationVersion,
+
             ["createdAt"] =
                 Timestamp.FromDateTime(
                     order.CreatedAt.ToUniversalTime()),
@@ -115,14 +119,15 @@ public class OrderRepository(FirestoreDb db)
                 FirestoreValues.Get(data, "fulfillmentStatus", 0),
 
             InventoryAdjusted = data.ContainsKey("inventoryAdjusted") &&
-                FirestoreValues.Get(data, "inventoryAdjusted", false)
+                FirestoreValues.Get(data, "inventoryAdjusted", false),
+            CartUpdatedAt = FirestoreValues.GetTimestamp(data, "cartUpdatedAt")
         };
     }
 
-    private static Dictionary<string, object> ItemData(
+    private static Dictionary<string, object?> ItemData(
         OrderItem item)
     {
-        return new Dictionary<string, object>
+        return new Dictionary<string, object?>
         {
             ["orderId"] = item.OrderId,
             ["partId"] = item.PartId,
@@ -132,8 +137,204 @@ public class OrderRepository(FirestoreDb db)
             ["quantity"] = item.Quantity,
             ["fulfillmentStatus"] =
                 (int)item.FulfillmentStatus,
-            ["inventoryAdjusted"] = item.InventoryAdjusted
+            ["inventoryAdjusted"] = item.InventoryAdjusted,
+            ["cartUpdatedAt"] = item.CartUpdatedAt.HasValue
+                ? Timestamp.FromDateTime(item.CartUpdatedAt.Value.ToUniversalTime())
+                : null
         };
+    }
+
+    // The Stripe session id is the document id, making retries converge on
+    // exactly one immutable order. Inventory is reserved in the same transaction.
+    public async Task<bool> ReserveCheckoutAsync(string sessionId, string buyerId, IReadOnlyList<CartItem> cart)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(buyerId) ||
+            cart.Count is < 1 or > 100 || cart.Select(item => item.PartId).Distinct().Count() != cart.Count)
+            return false;
+
+        var number = await NextOrderNumberAsync();
+        var orderDoc = Orders.Document(sessionId);
+        var itemDocs = cart.Select((_, index) => OrderItems.Document($"{sessionId}_{index}")).ToList();
+        var partDocs = cart.Select(item => db.Collection("parts").Document(item.PartId)).ToList();
+        var cartDocs = cart.Select(item => db.Collection("cartItems").Document(item.Id)).ToList();
+
+        return await db.RunTransactionAsync(async transaction =>
+        {
+            var existing = await transaction.GetSnapshotAsync(orderDoc);
+            if (existing.Exists)
+                return ReadOrder(existing).BuyerId == buyerId;
+
+            var partSnapshots = new List<DocumentSnapshot>();
+            var cartSnapshots = new List<DocumentSnapshot>();
+            foreach (var doc in partDocs) partSnapshots.Add(await transaction.GetSnapshotAsync(doc));
+            foreach (var doc in cartDocs) cartSnapshots.Add(await transaction.GetSnapshotAsync(doc));
+
+            for (var i = 0; i < cart.Count; i++)
+            {
+                var line = cart[i];
+                var part = partSnapshots[i];
+                var currentCart = cartSnapshots[i];
+                if (!part.Exists || !currentCart.Exists || line.Quantity is < 1 or > 99)
+                    return false;
+                var partData = part.ToDictionary();
+                var cartData = currentCart.ToDictionary();
+                var cents = decimal.ToInt64(line.Price * 100m);
+                if (line.Price <= 0 ||
+                    FirestoreValues.Get(partData, "sellerId", "") != line.SellerId ||
+                    FirestoreValues.Get(partData, "priceCents", 0L) != cents ||
+                    FirestoreValues.Get(partData, "quantity", 0L) < line.Quantity ||
+                    FirestoreValues.Get(cartData, "buyerUid", "") != buyerId ||
+                    FirestoreValues.Get(cartData, "quantity", 0) != line.Quantity ||
+                    FirestoreValues.Get(cartData, "priceCents", 0L) != cents ||
+                    FirestoreValues.GetTimestamp(cartData, "updatedAt") != line.UpdatedAt)
+                    return false;
+            }
+
+            var order = new Order
+            {
+                Id = sessionId,
+                OrderNumber = number,
+                BuyerId = buyerId,
+                MerchandiseTotalCents = cart.Sum(item => decimal.ToInt64(item.Price * 100m) * item.Quantity),
+                PaymentStatus = PaymentStatus.Pending,
+                PaymentProvider = PaymentProvider.Stripe,
+                CheckoutMode = CheckoutMode.StripeTest,
+                StripeCheckoutSessionId = sessionId,
+                ReservationVersion = 1,
+                CreatedAt = DateTime.UtcNow
+            };
+            transaction.Set(orderDoc, OrderData(order));
+            for (var i = 0; i < cart.Count; i++)
+            {
+                var line = cart[i];
+                var reserved = FirestoreValues.Get(partSnapshots[i].ToDictionary(), "reservedQuantity", 0L);
+                transaction.Update(partDocs[i], new Dictionary<string, object>
+                {
+                    ["quantity"] = RemainingStock(partSnapshots[i], line.Quantity),
+                    ["reservedQuantity"] = checked(reserved + line.Quantity)
+                });
+                transaction.Set(itemDocs[i], ItemData(new OrderItem
+                {
+                    Id = itemDocs[i].Id,
+                    OrderId = sessionId,
+                    PartId = line.PartId,
+                    SellerId = line.SellerId,
+                    PartName = line.PartName,
+                    Quantity = line.Quantity,
+                    UnitPriceCents = decimal.ToInt64(line.Price * 100m),
+                    InventoryAdjusted = true,
+                    CartUpdatedAt = line.UpdatedAt
+                }));
+            }
+            return true;
+        });
+    }
+
+    public async Task<Order?> CompleteCheckoutAsync(string sessionId, string buyerId, long totalCents, string? paymentIntentId)
+    {
+        var orderDoc = Orders.Document(sessionId);
+        var items = await GetItemsAsync(sessionId);
+        if (items.Count == 0) return null;
+        var cartDocs = items.Select(item => db.Collection("cartItems").Document($"{buyerId}_{item.PartId}")).ToList();
+
+        return await db.RunTransactionAsync(async transaction =>
+        {
+            var snapshot = await transaction.GetSnapshotAsync(orderDoc);
+            if (!snapshot.Exists) return null;
+            var order = ReadOrder(snapshot);
+            if (order.BuyerId != buyerId || order.MerchandiseTotalCents != totalCents ||
+                order.StripeCheckoutSessionId != sessionId ||
+                order.PaymentStatus is not (PaymentStatus.Pending or PaymentStatus.Paid))
+                return null;
+            var currentCart = new List<DocumentSnapshot>();
+            foreach (var doc in cartDocs) currentCart.Add(await transaction.GetSnapshotAsync(doc));
+            var partDocs = items.Select(item => db.Collection("parts").Document(item.PartId)).ToList();
+            var currentParts = new List<DocumentSnapshot>();
+            if (order.PaymentStatus == PaymentStatus.Pending && order.ReservationVersion >= 1)
+            {
+                foreach (var doc in partDocs) currentParts.Add(await transaction.GetSnapshotAsync(doc));
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!currentParts[i].Exists ||
+                        FirestoreValues.Get(currentParts[i].ToDictionary(), "reservedQuantity", 0L) < items[i].Quantity)
+                        return null;
+                }
+            }
+            if (order.PaymentStatus == PaymentStatus.Pending)
+            {
+                order.PaymentStatus = PaymentStatus.Paid;
+                order.PaidAt = DateTime.UtcNow;
+                order.StripePaymentIntentId = paymentIntentId;
+                transaction.Set(orderDoc, OrderData(order));
+                if (order.ReservationVersion >= 1)
+                {
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        var reserved = FirestoreValues.Get(currentParts[i].ToDictionary(), "reservedQuantity", 0L);
+                        transaction.Update(partDocs[i], "reservedQuantity", reserved - items[i].Quantity);
+                    }
+                }
+            }
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!currentCart[i].Exists || !items[i].CartUpdatedAt.HasValue) continue;
+                var data = currentCart[i].ToDictionary();
+                if (FirestoreValues.Get(data, "buyerUid", "") == buyerId &&
+                    FirestoreValues.GetTimestamp(data, "updatedAt") == items[i].CartUpdatedAt)
+                    transaction.Delete(cartDocs[i]);
+            }
+            return order;
+        });
+    }
+
+    public async Task ReleaseCheckoutAsync(string sessionId)
+    {
+        var orderDoc = Orders.Document(sessionId);
+        var items = await GetItemsAsync(sessionId);
+        await db.RunTransactionAsync(async transaction =>
+        {
+            var orderSnapshot = await transaction.GetSnapshotAsync(orderDoc);
+            if (!orderSnapshot.Exists) return;
+            var order = ReadOrder(orderSnapshot);
+            if (order.PaymentStatus != PaymentStatus.Pending) return;
+            var itemDocs = items.Select(item => OrderItems.Document(item.Id)).ToList();
+            var partDocs = items.Select(item => db.Collection("parts").Document(item.PartId)).ToList();
+            var itemSnapshots = new List<DocumentSnapshot>();
+            var partSnapshots = new List<DocumentSnapshot>();
+            foreach (var doc in itemDocs) itemSnapshots.Add(await transaction.GetSnapshotAsync(doc));
+            foreach (var doc in partDocs) partSnapshots.Add(await transaction.GetSnapshotAsync(doc));
+            if (order.ReservationVersion >= 1)
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!itemSnapshots[i].Exists || !partSnapshots[i].Exists ||
+                        FirestoreValues.Get(partSnapshots[i].ToDictionary(), "reservedQuantity", 0L) < items[i].Quantity)
+                        throw new InvalidOperationException("Unable to release an inconsistent inventory reservation.");
+                }
+            }
+            transaction.Update(orderDoc, "paymentStatus", (int)PaymentStatus.Cancelled);
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!itemSnapshots[i].Exists) continue;
+                var item = ReadItem(itemSnapshots[i]);
+                if (item.InventoryAdjusted && partSnapshots[i].Exists)
+                {
+                    var quantity = FirestoreValues.Get(partSnapshots[i].ToDictionary(), "quantity", 0L);
+                    var update = new Dictionary<string, object> { ["quantity"] = quantity + item.Quantity };
+                    if (order.ReservationVersion >= 1)
+                    {
+                        var reserved = FirestoreValues.Get(partSnapshots[i].ToDictionary(), "reservedQuantity", 0L);
+                        update["reservedQuantity"] = reserved - item.Quantity;
+                    }
+                    transaction.Update(partDocs[i], update);
+                }
+                transaction.Update(itemDocs[i], new Dictionary<string, object>
+                {
+                    ["inventoryAdjusted"] = false,
+                    ["fulfillmentStatus"] = (int)FulfillmentStatus.Cancelled
+                });
+            }
+        });
     }
 
     // SAVE A NEW ORDER AND ITS ITEMS TOGETHER.

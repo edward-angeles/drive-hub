@@ -180,9 +180,11 @@ public class AccountController : Controller
             profile.Email ?? firebaseUser.Email ?? "",
             profile.Role);
 
-        var redirectUrl = roleName == "Seller"
-            ? Url.Action("Manage", "Parts")
-            : Url.Action("Index", "Parts");
+        var redirectUrl = Url.IsLocalUrl(request.ReturnUrl)
+            ? request.ReturnUrl
+            : roleName == "Seller"
+                ? Url.Action("Manage", "Parts")
+                : Url.Action("Index", "Parts");
 
         return Json(new { redirectUrl });
     }
@@ -371,7 +373,7 @@ public class AccountController : Controller
             }
             catch (Exception)
             {
-                TempData["Error"] = "Unable to delete your listings. Your account was not deleted. Try again.";
+                TempData["Error"] = "Your account was not deleted. A checkout may be in progress, or some listings could not be removed. Some listings may already have been deleted; review your inventory and try again later.";
                 return RedirectToAction(nameof(Delete));
             }
         }
@@ -515,4 +517,5 @@ public class SessionRequest
     public string IdToken { get; set; } = "";
     public string? Role { get; set; }
     public string? FullName { get; set; }
+    public string? ReturnUrl { get; set; }
 }

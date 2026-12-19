@@ -31,7 +31,7 @@ registerForm.addEventListener("submit", async (e) => {
         }
 
         const idToken = await credential.user.getIdToken(true);
-        const session = await postSession(idToken, { role, fullName });
+        const session = await postSession(idToken, { role, fullName, returnUrl: registerForm.dataset.returnUrl });
 
         showMessage(messageDiv, "Registration successful!");
         window.location.href = session.redirectUrl || "/Parts";

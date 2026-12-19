@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="FirebaseAdmin" Version="3.7.0" />
     <PackageReference Include="Google.Cloud.Firestore" Version="3.11.0" />
     <PackageReference Include="Google.Cloud.Storage.V1" Version="5.1.0" />

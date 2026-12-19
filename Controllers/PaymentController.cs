@@ -25,7 +25,8 @@ public class PaymentController : Controller
         _settings = settings.Value;
         _stripeConfigured =
             !string.IsNullOrWhiteSpace(_settings.SecretKey) &&
-            !string.IsNullOrWhiteSpace(_settings.PublishableKey);
+            !string.IsNullOrWhiteSpace(_settings.PublishableKey) &&
+            !string.IsNullOrWhiteSpace(_settings.WebhookSecret);
 
         if (_stripeConfigured)
             _stripe = new StripeClient(_settings.SecretKey);
@@ -54,18 +55,19 @@ public class PaymentController : Controller
             StripeConfigured = _stripeConfigured,
             CheckoutMessage = _stripeConfigured
                 ? ""
-                : "Checkout is temporarily unavailable. Stripe test keys are not configured."
+                : "Checkout is temporarily unavailable. Stripe test keys and webhook are not configured."
         });
     }
 
     [HttpPost("/api/create-checkout-session")]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateCheckoutSession()
     {
         if (!_stripeConfigured || _stripe is null)
         {
             return StatusCode(503, new
             {
-                error = "Stripe is not configured. Add Stripe test keys and try again."
+                error = "Stripe test keys and webhook are not configured."
             });
         }
 
@@ -76,6 +78,8 @@ public class PaymentController : Controller
         var items = await _cart.GetByBuyerUidAsync(buyerId);
         if (items.Count == 0)
             return BadRequest(new { error = "Your cart is empty." });
+        if (items.Count > 100)
+            return BadRequest(new { error = "Your cart contains too many different items." });
 
         var lineItems = items.Select(item => new SessionLineItemOptions
         {
@@ -95,6 +99,8 @@ public class PaymentController : Controller
         {
             UiMode = "form",
             Mode = "payment",
+            ExpiresAt = DateTime.UtcNow.AddMinutes(31),
+            AllowedPaymentMethodTypes = new List<string> { "card" },
             Metadata = new Dictionary<string, string>
             {
                 ["buyer_id"] = buyerId
@@ -117,14 +123,29 @@ public class PaymentController : Controller
         try
         {
             var session = await _stripe.V1.Checkout.Sessions.CreateAsync(options);
+            try
+            {
+                if (!await _orders.ReserveCheckoutAsync(session.Id, buyerId, items))
+                {
+                    await _stripe.V1.Checkout.Sessions.ExpireAsync(session.Id);
+                    return Conflict(new { error = "Your cart or inventory changed. Review your cart before checking out." });
+                }
+            }
+            catch
+            {
+                // Never send the client secret for a session without a reservation.
+                try { await _stripe.V1.Checkout.Sessions.ExpireAsync(session.Id); }
+                catch (StripeException) { }
+                throw;
+            }
             return Json(new Dictionary<string, string?>
             {
                 ["client_secret"] = session.ClientSecret
             });
         }
-        catch (StripeException ex)
+        catch (StripeException)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(503, new { error = "Unable to start checkout. Please try again." });
         }
     }
 
@@ -162,53 +183,9 @@ public class PaymentController : Controller
             return View(new CheckoutSuccessPage());
         }
 
-        var existing = await _orders.GetByCheckoutSessionAsync(session.Id);
-        if (existing != null)
-        {
-            if (existing.PaymentStatus != PaymentStatus.Paid)
-                await _orders.MarkPaidAsync(existing.Id, session.Id, session.PaymentIntentId);
-
-            await ApplyStockAsync(existing.Id);
-
-            return View(new CheckoutSuccessPage
-            {
-                Paid = true,
-                OrderNumber = existing.OrderNumber
-            });
-        }
-
-        var items = await _cart.GetByBuyerUidAsync(buyerId);
-        if (items.Count == 0)
-            return View(new CheckoutSuccessPage());
-
-        var orderItems = items.Select(item => new OrderItem
-        {
-            PartId = item.PartId,
-            SellerId = item.SellerId,
-            PartName = PartName(item.PartName),
-            Quantity = item.Quantity,
-            UnitPriceCents = ToCents(item.Price)
-        }).ToList();
-
-        var subtotalCents = orderItems.Sum(item => item.UnitPriceCents * item.Quantity);
-
-        var order = new Order
-        {
-            BuyerId = buyerId,
-            MerchandiseTotalCents = subtotalCents,
-            Currency = "cad",
-            PaymentProvider = PaymentProvider.Stripe,
-            PaymentStatus = PaymentStatus.Pending,
-            CheckoutMode = CheckoutMode.StripeTest,
-            StripeCheckoutSessionId = session.Id
-        };
-
-        var orderId = await _orders.AddAsync(order, orderItems);
-
-        await ApplyStockAsync(orderId);
-
-        await _cart.ClearAsync(buyerId);
-        await _orders.MarkPaidAsync(orderId, session.Id, session.PaymentIntentId);
+        var order = await CompletePaidSessionAsync(session);
+        if (order == null)
+            return View(new CheckoutSuccessPage { NeedsReview = true });
 
         return View(new CheckoutSuccessPage
         {
@@ -217,12 +194,64 @@ public class PaymentController : Controller
         });
     }
 
-    private async Task ApplyStockAsync(string orderId)
+    [AllowAnonymous]
+    [HttpPost("/api/stripe/webhook")]
+    public async Task<IActionResult> Webhook(CancellationToken cancellationToken)
     {
-        var items = await _orders.GetItemsAsync(orderId);
+        if (string.IsNullOrWhiteSpace(_settings.WebhookSecret))
+            return StatusCode(503);
+        string payload;
+        using (var reader = new StreamReader(Request.Body))
+            payload = await reader.ReadToEndAsync(cancellationToken);
+        Event stripeEvent;
+        try
+        {
+            stripeEvent = EventUtility.ConstructEvent(payload, Request.Headers["Stripe-Signature"],
+                _settings.WebhookSecret, throwOnApiVersionMismatch: false);
+        }
+        catch (StripeException)
+        {
+            return BadRequest();
+        }
+        if (stripeEvent.Data.Object is not Session session)
+            return Ok();
+        if (stripeEvent.Type is "checkout.session.expired" or "checkout.session.async_payment_failed")
+            await _orders.ReleaseCheckoutAsync(session.Id);
+        else if (stripeEvent.Type is "checkout.session.completed" or "checkout.session.async_payment_succeeded")
+        {
+            if (session.PaymentStatus == "paid" && await CompletePaidSessionAsync(session) == null)
+                return StatusCode(500);
+        }
+        return Ok();
+    }
 
-        foreach (var item in items)
+    private async Task<Order?> CompletePaidSessionAsync(Session session)
+    {
+        if (session.PaymentStatus != "paid" || session.Currency != "cad" || !session.AmountTotal.HasValue ||
+            session.Metadata == null || !session.Metadata.TryGetValue("buyer_id", out var buyerId))
+            return null;
+
+        var order = await _orders.CompleteCheckoutAsync(session.Id, buyerId, session.AmountTotal.Value, session.PaymentIntentId);
+        if (order != null)
+            return order;
+
+        // Earlier versions stored orders under generated IDs rather than the
+        // Stripe session ID. Do not recreate them or use a buyer's current cart.
+        var legacy = await _orders.GetByCheckoutSessionAsync(session.Id);
+        if (legacy == null || legacy.Id == session.Id || legacy.BuyerId != buyerId ||
+            legacy.MerchandiseTotalCents != session.AmountTotal.Value ||
+            legacy.PaymentStatus is not (PaymentStatus.Pending or PaymentStatus.Paid))
+            return null;
+
+        foreach (var item in await _orders.GetItemsAsync(legacy.Id))
             await _orders.ApplySaleToStockAsync(item.Id);
+
+        if (legacy.PaymentStatus == PaymentStatus.Pending)
+        {
+            await _orders.MarkPaidAsync(legacy.Id, session.Id, session.PaymentIntentId);
+            legacy.PaymentStatus = PaymentStatus.Paid;
+        }
+        return legacy;
     }
 
     private static decimal Subtotal(IReadOnlyList<CartItem> items) =>

@@ -1,101 +1,49 @@
-# Stripe integration
+# Stripe test checkout
 
-Embedded Checkout form for one-time part purchases. Remaining setup lives in this file.
+Checkout uses Stripe test keys and a signed webhook. Shipping and refunds are not implemented.
 
-## Values to Replace
+## Configuration
 
-Line items are built from the signed-in buyer's cart, so there is no `price_...` placeholder. `return_url` points at the payment success page.
+Set these with .NET user secrets, never in source control:
 
-**Files:**
+```powershell
+dotnet user-secrets set "Stripe:PublishableKey" "<test publishable key>"
+dotnet user-secrets set "Stripe:SecretKey" "<test secret key>"
+dotnet user-secrets set "Stripe:WebhookSecret" "<webhook signing secret>"
+```
 
-- [Controllers/PaymentController.cs](Controllers/PaymentController.cs)
+Configure the Stripe test-mode webhook to deliver `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+and `checkout.session.expired` to
+`/api/stripe/webhook` at the publicly accessible application origin. For local
+development, use the Stripe CLI to forward these events to
+`http://localhost:5109/api/stripe/webhook` and use the CLI listener's signing
+secret. Stripe must be able to deliver events while the application is running;
+for anything beyond a demo, the endpoint needs a reliably available deployment.
+Checkout is disabled until the keys and webhook signing secret are configured.
 
-| Field | Current Value | What to Set |
-|-------|--------------|-------------|
-| mode | payment | Keep `"payment"` for one-time parts. Use `"subscription"` only if you add a recurring product. `payment_method_collection` (`always`) is sent only when mode is `subscription`. |
-| return_url | `{origin}/Payment/Success?session_id={CHECKOUT_SESSION_ID}` | The confirmation page. Keep the `{CHECKOUT_SESSION_ID}` token. |
-| line_items | Cart lines in CAD | Prices come from each cart item. The charged amount is the cart subtotal. |
+## Behavior
 
-## Configured Parameters
+The app creates a Stripe session, then atomically validates the cart and reserves
+stock before exposing the session to the buyer. A session expires after about
+31 minutes. A verified payment event marks its existing order paid and clears
+only cart lines that have not changed. A verified expiration event releases
+reserved stock. The browser's success page is an additional idempotent recovery
+path, not the sole payment confirmation mechanism. Only card payments are offered.
 
-These parameters were configured in Checkout Studio and are already set.
+Run the app in the Development environment to load user secrets. Test with a
+separate Firestore project or emulator and Stripe test-mode credentials. Do not
+use real payment keys for this student project.
 
-**Files containing these parameters:**
+## Isolated regression checks
 
-- [Controllers/PaymentController.cs](Controllers/PaymentController.cs)
+With a local Firestore emulator running, execute:
 
-| Parameter | Value |
-|-----------|-------|
-| ui_mode | form |
-| billing_address_collection | required |
-| phone_number_collection | `{ "enabled": false }` |
-| automatic_tax | `{ "enabled": true }` |
-| submit_type | pay |
-| integration_identifier | custom_embedded_web_0001 |
+```powershell
+$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8089"
+dotnet run --project tests/DriveHub.Smoke/DriveHub.Smoke.csproj
+```
 
-`saved_payment_method_options` is not sent. Checkout Studio had asked to save the card, and Stripe then requires a Customer. DriveHub does not save payment details, so the session is a guest payment: no Customer, and no checkbox to store the card.
-
-`name_collection` is not set. It is not part of the current Checkout Studio configuration.
-
-## Setup and next steps
-
-### Environment
-
-Keys are read from [appsettings.json](appsettings.json) under `Stripe`, matching [Models/Stripe.cs](Models/Stripe.cs):
-
-- `Stripe:PublishableKey` — browser publishable key
-- `Stripe:SecretKey` — server secret key
-
-This app does not use a `.env` file or Vite, so do not rename these to `VITE_` or `STRIPE_SECRET_KEY` unless the code is changed to match. `Stripe.net` is referenced from [DriveHub.csproj](DriveHub.csproj). Stripe.js loads from `https://js.stripe.com/dahlia/stripe.js` on the checkout page only.
-
-### Project structure
-
-- [Controllers/PaymentController.cs](Controllers/PaymentController.cs) — loads the cart for `GET /Payment/Checkout` and creates the session at `POST /api/create-checkout-session`
-- [Views/Payment/Checkout.cshtml](Views/Payment/Checkout.cshtml) — order summary, then the embedded form in `#checkout-form`
-- [Models/Stripe.cs](Models/Stripe.cs) — `StripeSettings` and `CheckoutPage`
-- [Program.cs](Program.cs) — binds the `Stripe` configuration section
-- [Views/Shared/_Layout.cshtml](Views/Shared/_Layout.cshtml) — optional `Head` section for Stripe.js
-
-### How it works
-
-1. A signed-in buyer opens `/Payment/Checkout`.
-2. The page lists that buyer's cart at the top: each part, quantity, line amount, and the subtotal. There is no tax line, shipping line, or extra button.
-3. The browser asks `/api/create-checkout-session` for a `client_secret`.
-4. The server sends the same cart lines, in CAD, and returns the client secret. The amount charged is the cart subtotal.
-5. Stripe's embedded form mounts under the summary. The billing address is collected in that form. The form's own pay button confirms the payment.
-6. A declined card stays on this page. `insufficient_funds` shows "insufficient funds". Other card declines show "card was denied".
-7. After a successful payment, Stripe sends the customer to `/Payment/Success?session_id={CHECKOUT_SESSION_ID}`.
-
-### Stripe Tax
-
-`automatic_tax` stays enabled because that is the Checkout Studio setting. The checkout summary and the order total do not add a separate tax line. Stripe Tax does not add an amount until this account has a head office address and an active registration.
-
-### Orders
-
-`GET /Payment/Success` checks the Checkout Session. When `payment_status` is `paid` and the session `buyer_id` matches the signed-in buyer, it creates one order, stores the session id, marks it paid, reduces each part's stock, and clears the cart. Refreshing the page finds the existing session id and does not create a second order or reduce stock again. The order number is a 9-digit number.
-
-### Testing
-
-Use test-mode keys and [test cards](https://docs.stripe.com/testing#cards):
-
-| Scenario | Card number |
-|----------|-------------|
-| Payment succeeds | 4242424242424242 |
-| Authentication required | 4000002500003155 |
-| Card denied | 4000000000000002 |
-| Insufficient funds | 4000000000009995 |
-
-Use any future expiry, any CVC, and any postal code. The cart must contain at least one part, and you must be signed in.
-
-### Next steps
-
-- Confirm a test payment from a cart with one or more parts. The success page shows the order number and links to the buyer's orders.
-- A denied card stays on checkout and does not change stock. `4000000000009995` shows "insufficient funds". `4000000000000002` shows "card was denied".
-- If Stripe returns an error that automatic tax is not activated, set the head office address in the Stripe Dashboard.
-
-### Resources
-
-- https://support.stripe.com
-- https://docs.stripe.com/mcp
-- https://docs.stripe.com/checkout/form/quickstart
-- https://docs.stripe.com/testing
+The smoke project explicitly requires an emulator and exercises search,
+concurrent reservation, repeat payment completion, and reservation expiration.
+These checks do not replace an end-to-end Stripe test with a working webhook.

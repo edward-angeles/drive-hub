@@ -44,6 +44,17 @@
         }
     </select>
 
+    <select name="condition" aria-label="Condition">
+        <option value="">All conditions</option>
+        @foreach (var condition in Enum.GetValues<PartCondition>())
+        {
+            <option value="@condition" selected="@(ViewBag.Condition is PartCondition selectedCondition && selectedCondition == condition)">@condition</option>
+        }
+    </select>
+
+    <input type="number" name="price" min="0" step="0.01" value="@ViewBag.Price" placeholder="Maximum price (CAD)" aria-label="Maximum price" />
+    <input type="number" name="minQuality" min="0" max="100" step="1" value="@ViewBag.MinQuality" placeholder="Minimum quality (0–100)" aria-label="Minimum quality" />
+
     <select name="vehicleYear" id="FilterVehicleYear">
         <option value="">All vehicle years</option>
 
@@ -76,7 +87,7 @@
 
 </form>
 
-<p class="listing-limit">Showing up to @ViewBag.ListingLimit listings.</p>
+<p class="listing-limit">@ViewBag.Total matching listings. Page @ViewBag.Page of @ViewBag.PageCount.</p>
 
 <div class="grid">
 
@@ -132,6 +143,7 @@
                asp-route-id="@part.Id">
                 View part
             </a>
+            <button type="button" class="compare-toggle" data-compare-id="@part.Id">Add to compare</button>
 
         </article>
     }
@@ -142,6 +154,17 @@
 {
     <p>No matching parts found.</p>
 }
+
+<nav aria-label="Marketplace pages">
+    @if (ViewBag.Page > 1)
+    {
+        <a asp-action="Index" asp-route-page="@(ViewBag.Page - 1)" asp-route-search="@ViewBag.Search" asp-route-category="@ViewBag.Category" asp-route-condition="@ViewBag.Condition" asp-route-price="@ViewBag.Price" asp-route-minQuality="@ViewBag.MinQuality" asp-route-vehicleYear="@ViewBag.VehicleYear" asp-route-vehicleMakeId="@ViewBag.VehicleMakeId" asp-route-vehicleModelId="@ViewBag.VehicleModelId">Previous</a>
+    }
+    @if (ViewBag.Page < ViewBag.PageCount)
+    {
+        <a asp-action="Index" asp-route-page="@(ViewBag.Page + 1)" asp-route-search="@ViewBag.Search" asp-route-category="@ViewBag.Category" asp-route-condition="@ViewBag.Condition" asp-route-price="@ViewBag.Price" asp-route-minQuality="@ViewBag.MinQuality" asp-route-vehicleYear="@ViewBag.VehicleYear" asp-route-vehicleMakeId="@ViewBag.VehicleMakeId" asp-route-vehicleModelId="@ViewBag.VehicleModelId">Next</a>
+    }
+</nav>
 
 <script type="module">
     import { bindVehicleSelects } from "@Url.Content("~/js/vehicle-select.js")";

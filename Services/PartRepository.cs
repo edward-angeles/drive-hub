@@ -4,6 +4,8 @@ using Google.Cloud.Firestore;
 
 namespace DriveHub.Services;
 
+public enum PartUpdateResult { Updated, NotFound, StockChanged }
+
 public class PartRepository(FirestoreDb db)
 {
     public const int MarketplaceLimit = 15;
@@ -34,6 +36,7 @@ public class PartRepository(FirestoreDb db)
             WarrantyMonths = FirestoreValues.Get(data, "warrantyMonths", 0),
             MileageKm = FirestoreValues.GetNullableInt(data, "mileageKm"),
             Description = FirestoreValues.Get(data, "description", ""),
+            Location = FirestoreValues.Get(data, "location", ""),
 
             VehicleYear = FirestoreValues.GetNullableInt(data, "vehicleYear"),
             VehicleMakeId = FirestoreValues.GetNullableInt(data, "vehicleMakeId"),
@@ -93,6 +96,7 @@ public class PartRepository(FirestoreDb db)
             ["warrantyMonths"] = part.WarrantyMonths,
             ["mileageKm"] = part.MileageKm,
             ["description"] = part.Description,
+            ["location"] = part.Location,
 
             ["vehicleYear"] = part.VehicleYear,
             ["vehicleMakeId"] = part.VehicleMakeId,
@@ -106,8 +110,8 @@ public class PartRepository(FirestoreDb db)
     }
 
     // PUBLIC MARKETPLACE
-    // Reads at most MarketplaceLimit documents. Equality filters and the
-    // price ceiling run in Firestore. Text search can only see that page.
+    // Apply all filters before the controller paginates. Firestore does not
+    // support the case-insensitive substring search used by this marketplace.
     public async Task<List<CarPart>> GetMarketplaceAsync(
         string? search,
         PartType? category,
@@ -115,46 +119,27 @@ public class PartRepository(FirestoreDb db)
         int? vehicleMakeId,
         int? vehicleModelId,
         PartCondition? condition,
-        decimal? maxPrice)
+        decimal? maxPrice,
+        int? minQuality = null)
     {
-        Query query = Parts;
-
-        if (category.HasValue)
-            query = query.WhereEqualTo("category", (int)category.Value);
-
-        if (condition.HasValue)
-            query = query.WhereEqualTo("condition", (int)condition.Value);
-
-        if (vehicleYear.HasValue)
-            query = query.WhereEqualTo("vehicleYear", vehicleYear.Value);
-
-        if (vehicleMakeId.HasValue)
-            query = query.WhereEqualTo("vehicleMakeId", vehicleMakeId.Value);
-
-        if (vehicleModelId.HasValue)
-            query = query.WhereEqualTo("vehicleModelId", vehicleModelId.Value);
-
-        if (maxPrice.HasValue)
-        {
-            var cents = decimal.ToInt64(maxPrice.Value * 100m);
-            query = query
-                .WhereLessThanOrEqualTo("priceCents", cents)
-                .OrderBy("priceCents");
-        }
-
-        query = query.Limit(MarketplaceLimit);
-
-        var snapshot = await query.GetSnapshotAsync();
+        var snapshot = await Parts.GetSnapshotAsync();
         var parts = snapshot.Documents
             .Select(FromSnapshot)
-            .ToList();
+            .Where(part => part.Quantity > 0)
+            .Where(part => !category.HasValue || part.Category == category)
+            .Where(part => !condition.HasValue || part.Condition == condition)
+            .Where(part => !vehicleYear.HasValue || part.VehicleYear == vehicleYear)
+            .Where(part => !vehicleMakeId.HasValue || part.VehicleMakeId == vehicleMakeId)
+            .Where(part => !vehicleModelId.HasValue || part.VehicleModelId == vehicleModelId)
+            .Where(part => !maxPrice.HasValue || part.Price <= maxPrice)
+            .Where(part => !minQuality.HasValue || part.QualityScore >= minQuality);
 
         if (!string.IsNullOrWhiteSpace(search))
-            parts = parts.Where(part => part.Matches(search)).ToList();
+            parts = parts.Where(part => part.Matches(search.Trim()));
 
         return parts
-            .Where(part => part.Quantity > 0)
             .OrderBy(part => part.Name)
+            .ThenBy(part => part.Id)
             .ToList();
     }
 
@@ -205,12 +190,13 @@ public class PartRepository(FirestoreDb db)
     public string NewId() => Parts.Document().Id;
 
     // UPDATE ONLY IF THE SELLER OWNS THE PART
-    public async Task<bool> UpdateForSellerAsync(
+    public async Task<PartUpdateResult> UpdateForSellerAsync(
         CarPart part,
-        string sellerId)
+        string sellerId,
+        int originalQuantity)
     {
         if (string.IsNullOrWhiteSpace(sellerId))
-            return false;
+            return PartUpdateResult.NotFound;
 
         var document = Parts.Document(part.Id);
 
@@ -221,18 +207,25 @@ public class PartRepository(FirestoreDb db)
                     await transaction.GetSnapshotAsync(document);
 
                 if (!snapshot.Exists)
-                    return false;
+                    return PartUpdateResult.NotFound;
 
                 var existing = FromSnapshot(snapshot);
 
                 if (existing.SellerId != sellerId)
-                    return false;
+                    return PartUpdateResult.NotFound;
+
+                // A stale edit must not put units reserved or sold since the
+                // form was opened back into available inventory.
+                if (existing.Quantity != originalQuantity)
+                    return PartUpdateResult.StockChanged;
 
                 part.SellerId = existing.SellerId;
 
-                transaction.Set(document, ToData(part));
+                var updated = ToData(part);
+                updated["reservedQuantity"] = FirestoreValues.Get(snapshot.ToDictionary(), "reservedQuantity", 0L);
+                transaction.Set(document, updated);
 
-                return true;
+                return PartUpdateResult.Updated;
             });
     }
 
@@ -260,6 +253,9 @@ public class PartRepository(FirestoreDb db)
                 if (existing.SellerId != sellerId)
                     return false;
 
+                if (FirestoreValues.Get(snapshot.ToDictionary(), "reservedQuantity", 0L) > 0)
+                    return false;
+
                 transaction.Delete(document);
 
                 return true;
@@ -275,24 +271,26 @@ public class PartRepository(FirestoreDb db)
 
         const int batchSize = 450;
 
+        var existing = await Parts.WhereEqualTo("sellerId", sellerId).GetSnapshotAsync();
+        if (existing.Documents.Any(document =>
+            FirestoreValues.Get(document.ToDictionary(), "reservedQuantity", 0L) > 0))
+            throw new InvalidOperationException("A listing has an active checkout reservation.");
+
         while (true)
         {
-            var snapshot = await Parts
-                .WhereEqualTo("sellerId", sellerId)
-                .Limit(batchSize)
-                .GetSnapshotAsync();
+            var deleted = await db.RunTransactionAsync(async transaction =>
+            {
+                var query = Parts.WhereEqualTo("sellerId", sellerId).Limit(batchSize);
+                var snapshot = await transaction.GetSnapshotAsync(query);
+                if (snapshot.Documents.Any(document =>
+                    FirestoreValues.Get(document.ToDictionary(), "reservedQuantity", 0L) > 0))
+                    throw new InvalidOperationException("A listing has an active checkout reservation.");
+                foreach (var document in snapshot.Documents)
+                    transaction.Delete(document.Reference);
+                return snapshot.Count;
+            });
 
-            if (snapshot.Count == 0)
-                return;
-
-            var batch = db.StartBatch();
-
-            foreach (var document in snapshot.Documents)
-                batch.Delete(document.Reference);
-
-            await batch.CommitAsync();
-
-            if (snapshot.Count < batchSize)
+            if (deleted < batchSize)
                 return;
         }
     }

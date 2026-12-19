@@ -79,6 +79,9 @@ public class Order
 
     public string? StripePaymentIntentId { get; set; }
 
+    // Version 1 reservations are tracked on their listing documents.
+    public int ReservationVersion { get; set; }
+
     // Order timestamps (UTC)
     public DateTime CreatedAt { get; set; }
         = DateTime.UtcNow;

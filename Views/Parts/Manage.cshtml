@@ -20,6 +20,10 @@
     {
         <div class="seller-alert success">@TempData["Success"]</div>
     }
+    @if (TempData["Error"] != null)
+    {
+        <div class="seller-alert error">@TempData["Error"]</div>
+    }
 
     <div class="seller-heading">
         <div>

@@ -13,7 +13,7 @@ loginForm.addEventListener("submit", async (e) => {
     try {
         const credential = await signInWithEmailAndPassword(auth, email, password);
         const idToken = await credential.user.getIdToken();
-        const session = await postSession(idToken);
+        const session = await postSession(idToken, { returnUrl: loginForm.dataset.returnUrl });
 
         alert("Login successful!");
         window.location.href = session.redirectUrl || "/Parts";

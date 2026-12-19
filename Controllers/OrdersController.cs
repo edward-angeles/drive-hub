@@ -70,12 +70,18 @@ public class OrdersController(
             sellerId);
 
         var orderNumbers = new Dictionary<string, string>();
+        var paidOrderIds = new HashSet<string>();
         foreach (var orderId in items.Select(item => item.OrderId).Distinct())
         {
             var order = await repo.GetAsync(orderId);
-            if (order != null && !string.IsNullOrWhiteSpace(order.OrderNumber))
+            if (order?.PaymentStatus == PaymentStatus.Paid)
+            {
+                paidOrderIds.Add(orderId);
                 orderNumbers[orderId] = order.OrderNumber;
+            }
         }
+
+        items = items.Where(item => paidOrderIds.Contains(item.OrderId)).ToList();
 
         ViewBag.OrderNumbers = orderNumbers;
 

@@ -65,6 +65,7 @@
 
                 @if (Model.StripeConfigured)
                 {
+                    <form id="checkout-token">@Html.AntiForgeryToken()</form>
                     <div id="checkout-form"></div>
                     <p id="message" class="checkout-error" role="status"></p>
                 }
@@ -107,7 +108,10 @@
             };
 
             (async () => {
-                const response = await fetch('/api/create-checkout-session', { method: 'POST' });
+                const token = document.querySelector('#checkout-token input[name="__RequestVerificationToken"]').value;
+                const response = await fetch('/api/create-checkout-session', {
+                    method: 'POST', headers: { RequestVerificationToken: token }
+                });
                 const json = await response.json();
                 if (!response.ok || !json.client_secret) {
                     throw new Error(json.error || 'Checkout session was not created.');

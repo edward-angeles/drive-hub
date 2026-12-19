@@ -49,6 +49,9 @@ public class OrderItem
     // True after this line has been subtracted from the part's stock.
     public bool InventoryAdjusted { get; set; }
 
+    // Used to avoid clearing a cart line that changed after checkout began.
+    public DateTime? CartUpdatedAt { get; set; }
+
     
     public long LineTotalCents =>
         UnitPriceCents * Quantity;

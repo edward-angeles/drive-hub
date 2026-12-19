@@ -1,0 +1,8 @@
+@baseUrl = http://localhost:5109
+
+### A webhook without a valid signature must be rejected (400 when configured).
+POST {{baseUrl}}/api/stripe/webhook
+Content-Type: application/json
+Stripe-Signature: invalid
+
+{}

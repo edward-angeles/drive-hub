@@ -77,6 +77,10 @@ public class CarPart
     [StringLength(1000)]
     public string Description { get; set; } = "";
 
+    // A broad seller-provided area, such as a city or postal region.
+    [StringLength(100)]
+    public string? Location { get; set; } = "";
+
     // Compatible vehicle information
     // Optional to preserve older listings.
     [Range(1996, 2100)]
