@@ -33,13 +33,17 @@ map update. Shipping and refunds are intentionally out of scope.
   The map's seller and searched areas were also checked using a mocked geocoder.
 - The live Firebase project was read for page rendering; the regression checks
   wrote only to the local emulator. No Stripe test payment was created.
+- After the initial audit, the Stripe CLI and listener signing secret were set
+  up locally using the existing test keys. The local webhook endpoint returned
+  HTTP 400 for an intentionally invalid signature. No genuine Stripe event or
+  end-to-end payment was tested during that setup.
 
 ## Still required before declaring end-to-end verification complete
 
-- Configure and keep the Stripe webhook reachable as described in
-  [Stripe setup](./STRIPE_INTEGRATION_TODO.md). Checkout is disabled until a
-  webhook signing secret is configured. Run a real **test-mode** payment,
-  browser-abandonment and expiration flow with that listener.
+- Keep the Stripe webhook reachable as described in
+  [Stripe setup](./STRIPE_INTEGRATION_TODO.md); each machine or deployment needs
+  its own configuration. Run a real **test-mode** payment, browser-abandonment
+  and expiration flow with the listener.
 - Verify sign-in, registration, password reset, seller listing edits, and the
   signed-in compare flow using authorized test accounts. These were not tested
   end to end in the audit.

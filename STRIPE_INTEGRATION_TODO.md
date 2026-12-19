@@ -22,6 +22,32 @@ secret. Stripe must be able to deliver events while the application is running;
 for anything beyond a demo, the endpoint needs a reliably available deployment.
 Checkout is disabled until the keys and webhook signing secret are configured.
 
+## Running locally
+
+On the development machine used for this audit, the Stripe CLI is installed
+and the test keys and listener signing secret are saved in .NET user secrets.
+Those machine-local settings are not included in the repository. The app and
+listener must both be running for checkout; the listener is not automatically
+started after a restart.
+
+To start a listener, install the Stripe CLI if needed and run `stripe login`
+for the same Stripe account as the test keys. In a separate terminal, run:
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to http://localhost:5109/api/stripe/webhook
+```
+
+Save the signing secret displayed by that listener as `Stripe:WebhookSecret`
+using the command above, then restart the app so it loads the setting. If the
+listener's signing secret changes, update the user secret and restart the app.
+Keep the listener running while testing. Run the app with its `http` launch
+profile in Development; adjust the forwarding URL if the app uses another port.
+
+Stripe's test card `4242 4242 4242 4242`, a future expiry and any three-digit
+CVC simulate a successful payment without charging real money. Test orders
+still change the connected Firestore data, so use a separate test project or
+emulator.
+
 ## Behavior
 
 The app creates a Stripe session, then atomically validates the cart and reserves
