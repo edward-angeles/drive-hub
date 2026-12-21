@@ -138,12 +138,14 @@
 
             <p>@part.Quantity in stock</p>
 
-            <a class="button"
-               asp-action="Details"
-               asp-route-id="@part.Id">
-                View part
-            </a>
-            <button type="button" class="compare-toggle" data-compare-id="@part.Id">Add to compare</button>
+            <div class="card-actions">
+                <a class="button"
+                   asp-action="Details"
+                   asp-route-id="@part.Id">
+                    View part
+                </a>
+                <button type="button" class="compare-toggle" data-compare-id="@part.Id">Add to compare</button>
+            </div>
 
         </article>
     }

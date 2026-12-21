@@ -15,6 +15,7 @@
                     <th>Part</th>
                     <th>Price</th>
                     <th>Stock</th>
+                    <th>Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -23,11 +24,19 @@
                     <tr>
                         <td>@part.Name</td>
                         <td>@part.Price.ToString("C")</td>
+                        <td>@part.Quantity</td>
                         <td>
-                            @part.Quantity
                             @if (part.IsOutOfStock)
                             {
                                 <span class="seller-status out">Out of Stock</span>
+                            }
+                            else if (part.IsLowStock)
+                            {
+                                <span class="seller-status low">Low Stock</span>
+                            }
+                            else
+                            {
+                                <span class="seller-status good">In Stock</span>
                             }
                         </td>
                     </tr>
